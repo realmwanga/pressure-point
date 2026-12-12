@@ -270,3 +270,55 @@
   .mtable__head { display: grid; padding: 12px 0; }
   .mtable__head span { font-family: var(--font-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
 }
+
+/* Home: simple tiled sections */
+.hs { padding: clamp(40px, 6vw, 80px) 0; }
+.hs--tight { padding-top: 0; }
+.hs-find {
+  display: grid; grid-template-columns: 1.1fr 0.9fr; gap: clamp(24px, 4vw, 56px); align-items: center;
+  background: var(--navy); color: #f4f2ec; border-radius: 18px; padding: clamp(28px, 5vw, 64px);
+}
+.hs-find__k { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: #b9c3cc; }
+.hs-find__k span { color: var(--accent); margin-left: 6px; }
+.hs-find__t { margin: 14px 0 28px; font-size: clamp(28px, 3.6vw, 46px); line-height: 1.05; font-weight: 700; letter-spacing: -0.01em; max-width: 16em; color: #fff; }
+.hs-steps { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 18px; }
+.hs-steps li { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; }
+.hs-steps__n { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--navy); font-weight: 800; font-size: 20px; }
+.hs-steps b { font-size: 19px; color: #fff; }
+.hs-steps p { margin: 4px 0 0; color: #c3cad0; font-size: 16px; line-height: 1.45; max-width: 30em; }
+.hs-find__human { margin: 0 0 24px; padding: 12px 14px; border-left: 3px solid var(--accent); background: rgba(255,255,255,.06); color: #fff; font-size: 15px; max-width: 34em; }
+.hs-find .btn--accent { color: var(--navy); }
+
+.hs-chat { background: var(--paper); color: var(--ink); border-radius: 14px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+.hs-chat__head { padding: 14px 16px; background: #0b2236; color: #fff; display: grid; gap: 2px; }
+.hs-chat__head b { letter-spacing: .04em; }
+.hs-chat__head b::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.hs-chat__head span { font-family: var(--font-mono); font-size: 11px; color: #b9c3cc; }
+.hs-chat__head small { font-size: 12px; color: #ffd9b8; margin-top: 4px; }
+.hs-chat__log { padding: 16px; display: grid; gap: 10px; }
+.hs-chat__m { margin: 0; max-width: 85%; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1px solid var(--rule-soft); font-size: 14.5px; line-height: 1.4; justify-self: start; }
+.hs-chat__m--me { justify-self: end; background: var(--navy); color: #fff; border-color: transparent; }
+
+.hs-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.hs-tile { background: #fff; border: 1px solid var(--rule-soft); border-radius: 14px; padding: 24px; }
+.hs-tile__k { display: block; font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+.hs-tile__t { margin: 10px 0 8px; font-size: 21px; line-height: 1.15; font-weight: 700; }
+.hs-tile p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.45; }
+
+.hs-links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.hs-link { display: flex; flex-direction: column; gap: 10px; min-height: 190px; padding: 24px; border-radius: 14px; border: 1px solid var(--rule); color: var(--ink); text-decoration: none; background: transparent; transition: transform .15s ease; }
+.hs-link:hover { transform: translateY(-3px); }
+.hs-link b { font-size: 22px; line-height: 1.15; }
+.hs-link__go { margin-top: auto; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.hs-link--accent { background: var(--accent); border-color: var(--accent); color: var(--navy); }
+.hs-link--accent .hs-tile__k { color: var(--navy); }
+.hs-link--dark { background: var(--steel); border-color: var(--steel); color: #f4f2ec; }
+.hs-link--dark .hs-tile__k { color: #ffb36b; }
+
+@media (max-width: 980px) {
+  .hs-find { grid-template-columns: 1fr; }
+  .hs-tiles { grid-template-columns: repeat(2, 1fr); }
+  .hs-links { grid-template-columns: 1fr; }
+  .hs-link { min-height: 0; }
+}
+@media (max-width: 560px) { .hs-tiles { grid-template-columns: 1fr; } .hs-chat { display: none; } }

@@ -11,7 +11,7 @@ const KEY = "pp-find-chat";
 export const DRAFT_KEY = "pp-find-draft";
 
 const STARTERS = [
-  "I have a drawing but no DXF",
+  "I only have a sketch or photo",
   "Help me pick a material and thickness",
   "I need a replacement part cut",
   "How does pricing work?",
@@ -147,6 +147,7 @@ export function FindWidget() {
             <div>
               <b>FIND</b>
               <span>Laser parts helper</span>
+              <small className="findw__human">I don&rsquo;t give prices. A person checks every drawing and sends one firm quote.</small>
             </div>
             <div className="findw__head-actions">
               {s.turns.length > 0 && <button type="button" className="findw__link" onClick={restart}>Start over</button>}
@@ -157,7 +158,6 @@ export function FindWidget() {
           <div className="findw__log" aria-live="polite">
             <div className="findw__msg findw__msg--assistant">
               <p>Hi, I&rsquo;m FIND. Tell me what you need cut, or send a photo or PDF of the drawing. I&rsquo;ll help you put together a request the team can quote.</p>
-              <p className="findw__fine">I don&rsquo;t give prices. A person checks every drawing and sends one firm quote.</p>
             </div>
             {s.turns.length === 0 && (
               <div className="findw__starters">

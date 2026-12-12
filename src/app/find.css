@@ -92,3 +92,5 @@
 .rfq-find p { margin: 2px 0 0; color: var(--ink-2); }
 .rfq-find__dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--accent); }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-weight: 600; }
+.findw__head > div:first-child { display: grid; gap: 2px; }
+.findw__human { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.35; color: #ffd9b8; max-width: 30em; }

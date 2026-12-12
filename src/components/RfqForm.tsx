@@ -251,9 +251,9 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
 
         <fieldset className="fs" id="s-files">
           <legend><span>01</span> Files</legend>
-          <p className="fs__intro">Drop one DXF per part. We&rsquo;ll read each one and add it to your parts list with its size and cut length. DWG, STEP, SolidWorks and PDF drawings are welcome too.</p>
+          <p className="fs__intro">Add a file for each part: a DXF, CAD file, PDF drawing or a photo. DXF files are read straight away and added to your parts list.</p>
           <FileDrop kind="rfq" draftId={draftId} mode={mode} items={files} setItems={setFiles} onAdd={onAdd} onRemove={onRemove}
-            title="Drop your DXF files here" hint="DXF · DWG · STEP · SLDPRT · PDF · ZIP" />
+            title="Drop your files here" hint="DXF · DWG · STEP · PDF · photos · ZIP" />
         </fieldset>
 
         <fieldset className="fs" id="s-parts">
@@ -326,7 +326,7 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
             })}
           </div>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setParts((ps) => [...ps, emptyPart({ material: ps[ps.length - 1]?.material, thickness: ps[ps.length - 1]?.thickness })])} disabled={parts.length >= 40}>
-            <Plus /> Add a part without a DXF
+            <Plus /> Add a part without a file
           </button>
           <label className="field" style={{ marginTop: 28 }}>
             <span>Notes for the job</span>

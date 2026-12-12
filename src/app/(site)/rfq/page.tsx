@@ -18,9 +18,9 @@ export default function RfqPage() {
       <section className="phead grid-paper">
         <div className="wrap">
           <p className="label label--rule"><b>RFQ</b> Laser cutting quote</p>
-          <h1 className="h1">Send us the cut list.</h1>
+          <h1 className="h1">Send us your file.</h1>
           <p className="lead">
-            Five short sections. Drop your DXFs first and we&rsquo;ll build the parts list for you. Our target is{" "}
+            Five short sections. Add your files first and we&rsquo;ll start the parts list for you. Our target is{" "}
             {site.quoteTurnaround} for a complete request.
           </p>
           <p className="hint" style={{ marginTop: 12 }}>

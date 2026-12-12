@@ -10,7 +10,7 @@ export function Footer() {
         <div className="ftr__top">
           <div className="ftr__cta">
             <p className="label label--rule">Start here</p>
-            <p className="h2">Got a DXF on your desk? Send it over.</p>
+            <p className="h2">Got a part to make? Send it over.</p>
             <div className="btn-row" style={{ marginTop: 28 }}>
               <Link href="/rfq" className="btn btn--accent">Get a quote</Link>
               <a href={`mailto:${site.email}`} className="btn btn--ghost">{site.email}</a>
@@ -22,7 +22,7 @@ export function Footer() {
               <ul>
                 <li><Link href="/laser-cutting">Service overview</Link></li>
                 <li><Link href="/laser-cutting#materials">Materials &amp; thickness</Link></li>
-                <li><Link href="/laser-cutting#files">Preparing your DXF</Link></li>
+                <li><Link href="/laser-cutting#files">Preparing your file</Link></li>
                 <li><Link href="/rfq">Get a quote</Link></li>
               </ul>
             </div>
