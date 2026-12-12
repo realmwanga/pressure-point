@@ -6,6 +6,7 @@ import { analyzeDxf, fmtMm } from "@/lib/dxf";
 import { certificationOptions } from "@/lib/schemas";
 import { site } from "@/lib/site";
 import { FINISHES, MATERIALS, THICKNESSES } from "@/lib/status";
+import type { UploadMode } from "@/lib/files";
 import { FileDrop, type FileItem } from "./FileDrop";
 import { Arrow, Check, Close, Plus } from "./Icons";
 import { PartPreview } from "./PartPreview";
@@ -27,7 +28,7 @@ const steps = [
   ["contact", "Contact"],
 ] as const;
 
-export function RfqForm({ mode }: { mode: "blob" | "local" }) {
+export function RfqForm({ mode }: { mode: UploadMode }) {
   const [draftId] = useState(() => crypto.randomUUID());
   const [startedAt, setStartedAt] = useState(0);
   useEffect(() => setStartedAt(Date.now()), []);

@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     "X-Robots-Tag": "noindex",
   };
 
-  if (uploadMode() === "blob") {
+  if (uploadMode() !== "local") {
     const result = await get(p, { access: "private" });
     if (!result || result.statusCode !== 200 || !result.stream) return new Response("Not found", { status: 404 });
     return new Response(result.stream, {

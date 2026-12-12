@@ -5,8 +5,14 @@ export { extOf, isAcceptedName, safeFileName, fmtBytes } from "./filename";
 
 export type UploadedFile = { name: string; pathname: string; size: number };
 
-export const uploadMode = (): "blob" | "local" =>
-  process.env.BLOB_READ_WRITE_TOKEN ? "blob" : "local";
+/**
+ * blob: Blob store with a read-write token (older Vercel setup).
+ * presigned: Blob store connected the newer way (BLOB_STORE_ID + Vercel OIDC, no token). Uploads use presigned URLs.
+ * local: no store (development), files go to ./.data/uploads.
+ */
+export type UploadMode = "blob" | "presigned" | "local";
+export const uploadMode = (): UploadMode =>
+  process.env.BLOB_READ_WRITE_TOKEN ? "blob" : process.env.BLOB_STORE_ID ? "presigned" : "local";
 
 export const MAX_BYTES = MAX_FILE_MB * 1024 * 1024;
 
