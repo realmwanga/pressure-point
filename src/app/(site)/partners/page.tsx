@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 const SignUp = ({ big = false, dark = false }: { big?: boolean; dark?: boolean }) => (
   <div className="pt-cta">
-    <Link href="/join" className={`btn btn--accent${big ? " btn--lg" : ""}`}>Sign up your shop <Arrow /></Link>
+    <Link href="/partners/join" className={`btn btn--accent${big ? " btn--lg" : ""}`}>Sign up your shop <Arrow /></Link>
     <span className={`pt-cta__fine${dark ? " pt-cta__fine--dark" : ""}`}>3 minutes on your phone · free · no contract</span>
   </div>
 );

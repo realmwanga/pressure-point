@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 /**
  * Two front doors, one app:
- *   pressurepoint.ca       public site, customer pages (/t, /q), shop pages (/join, /shop, /s)
+ *   pressurepoint.ca       public site, customer pages (/t, /q), shop pages (/partners, /shop, /s)
  *   crm.pressurepoint.ca   the back office for Jake and Mwanga (/ops)
  * Set CRM_HOST=crm.pressurepoint.ca in production. Without it (local, previews) /ops works on any host.
  */

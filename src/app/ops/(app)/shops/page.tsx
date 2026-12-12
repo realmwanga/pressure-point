@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { site } from "@/lib/site";
 import { Pill, ago } from "@/components/ops/bits";
 import { getDb, schema as t } from "@/db";
 import { listShops } from "@/lib/jobs";
@@ -32,7 +33,7 @@ export default async function Shops() {
           <h1 className="otitle">Shops</h1>
         </div>
         <div className="btn-row">
-          <a href="/join" target="_blank" className="obtn obtn--ghost">Sign-up page ↗</a>
+          <a href={`${site.url}/partners`} target="_blank" className="obtn obtn--ghost">Shop page ↗</a>
           <Link href="/ops/shops/new" className="obtn obtn--accent">Add a shop by hand</Link>
         </div>
       </div>
@@ -67,7 +68,7 @@ export default async function Shops() {
       {shops.length === 0 ? (
         <div className="empty">
           <p className="otitle" style={{ fontSize: 26 }}>No shops yet.</p>
-          <p className="muted">Text the shops Jake knows this link: <b className="mono">pressurepoint.ca/join</b>. They sign up in 3 minutes from their phone.</p>
+          <p className="muted">Text the shops Jake knows this link: <b className="mono">pressurepoint.ca/partners</b>. They sign up in 3 minutes from their phone.</p>
         </div>
       ) : rest.length > 0 && (
         <div className="otable-wrap">
