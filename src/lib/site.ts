@@ -15,7 +15,7 @@ export const site = {
   shopRegion: "Southern Ontario and Manitoba", // where our partner shops are
   // City / mailing address is optional. Leave null until there is a real one.
   locality: (process.env.NEXT_PUBLIC_LOCALITY ?? null) as string | null,
-  quoteTurnaround: "2 business days", // the target, shown on the site; change if it isn't realistic
+  quoteTurnaround: "3 business days or less", // the promise shown across the site (Mwanga, 2026-12-12); counted from a complete request
   tagline: "Laser-cut parts from trusted Canadian shops, quoted and managed for you.",
   description:
     "Pressure Point Procurement sources laser-cut steel, stainless and aluminum parts for customers across Canada, cut by vetted shops in Southern Ontario and Manitoba. Send a file, get one firm quote, and track your order from cut to delivery.",

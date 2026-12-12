@@ -185,6 +185,7 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
           certifications: certs,
           ...(start === "describe"
             ? {
+                noDrawing: true,
                 notes: `What they need (no drawing yet):\n${desc.text.trim()}${f.notes.trim() ? `\n\n${f.notes.trim()}` : ""}`,
                 parts: [{ name: desc.text.trim().split(/[.\n]/)[0].slice(0, 80) || "Described part", quantity: Number(desc.quantity), breaks: "", material: desc.material, thickness: desc.thickness, finish: FINISHES[0], fileKey: "" }],
               }
@@ -223,7 +224,7 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
         <h2 className="h2">Thanks{f.name ? `, ${f.name.split(" ")[0]}` : ""}. It&rsquo;s with us.</h2>
         <p className="lead">
           A confirmation is on its way to <strong>{f.email}</strong>. We&rsquo;ll get your parts priced by the right shop and send one firm
-          quote, usually within {site.quoteTurnaround}.{f.nda && " We'll send the NDA first, as you asked."}
+          quote in {site.quoteTurnaround}{start === "describe" ? ", counted from when you approve the drawing we make for you" : ""}.{f.nda && " We'll send the NDA first, as you asked."}
         </p>
         <ol className="rfq-next">
           <li><span>20</span> We check your files and match the job to a shop</li>

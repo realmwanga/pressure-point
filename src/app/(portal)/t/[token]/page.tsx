@@ -5,7 +5,7 @@ import { fmtDateTime } from "@/components/ops/bits";
 import { money } from "@/lib/money";
 import { trackingByToken } from "@/lib/portal";
 import { site } from "@/lib/site";
-import { PIPELINE, customerLabel, stageIndex } from "@/lib/status";
+import { customerLabel, pipelineFor, stageAt } from "@/lib/status";
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }) {
   const d = await trackingByToken((await params).token);
@@ -17,16 +17,20 @@ const fmtDate = (iso: string | null) => (iso ? new Date(iso + "T12:00:00").toLoc
 export default async function Track({ params }: { params: Promise<{ token: string }> }) {
   const d = await trackingByToken((await params).token);
   if (!d) notFound();
-  const { job, customer, parts, files, quote, events } = d;
-  const stage = stageIndex(job.status);
+  const { job, customer, parts, files, quote, events, drew, drawing } = d;
+  const steps = pipelineFor(drew);
+  const stage = stageAt(steps, job.status, drawing?.status === "approved");
   const closed = stage < 0;
   const fileById = new Map(files.map((f) => [f.id, f]));
   const when = (key: string) => events.find((e) => e.kind === key)?.at;
 
   const headline = (() => {
     switch (job.status) {
-      case "new": return { t: "We have your drawings.", d: `We're checking the files and sending them to the right shop. You'll have a firm quote within ${site.quoteTurnaround}.` };
-      case "quoting": return { t: "Your parts are being quoted.", d: `Our shops are pricing it now. You'll get one firm quote from us by email, usually within ${site.quoteTurnaround}.` };
+      case "drawing": return drawing?.status === "customer"
+        ? { t: "Your drawing is ready to check.", d: "Please check the size, holes and shape. Once you approve it, we get it priced." }
+        : { t: "We're drawing your part.", d: "Our designer is turning your description into a drawing. You'll get it by email to check before anything is priced or cut." };
+      case "new": return { t: drew ? "Drawing approved." : "We have your drawings.", d: `We're checking the files and sending them to the right shop. You'll have a firm quote in ${site.quoteTurnaround}.` };
+      case "quoting": return { t: "Your parts are being quoted.", d: `Our shops are pricing it now. You'll get one firm quote from us by email in ${site.quoteTurnaround}.` };
       case "quoted": return { t: "Your quote is ready.", d: quote ? `${quote.number}: ${money(quote.totalCents)} including HST${quote.validUntil ? `, valid until ${fmtDate(quote.validUntil)}` : ""}.` : "" };
       case "ordered": return { t: "Order confirmed.", d: `Thanks${job.customerPo ? ` for PO ${job.customerPo}` : ""}. Your job is booked into the shop.${quote?.leadDays ? ` Lead time is ${quote.leadDays} working days.` : ""}` };
       case "in_production": return { t: "Your parts are being cut.", d: "We'll tell you as soon as they're off the table and checked." };
@@ -39,13 +43,16 @@ export default async function Track({ params }: { params: Promise<{ token: strin
 
   return (
     <>
-      <p className="olabel">{customer.company} · {job.ref}{job.customerPo ? ` · Your PO ${job.customerPo}` : ""}</p>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
+        <p className="olabel">{customer.company} · {job.ref}{job.customerPo ? ` · Your PO ${job.customerPo}` : ""}</p>
+        <a className="btn btn--ghost btn--sm" href={`/t/${job.token}/pdf`}>Download progress report (PDF)</a>
+      </div>
       <h1 className="ptitle">{headline.t}</h1>
       <p className="plead">{headline.d}</p>
 
       {!closed && (
         <ol className="steps" aria-label="Order progress">
-          {PIPELINE.map((p, i) => {
+          {steps.map((p, i) => {
             const at = i === 0 ? job.createdAt : when(p.key === "quoted" ? "quote_ready" : p.key) ?? (p.key === "ordered" ? when("accepted") : undefined);
             return (
               <li key={p.key} className={i < stage ? "done" : i === stage ? "now" : ""} aria-current={i === stage ? "step" : undefined}>
@@ -57,6 +64,15 @@ export default async function Track({ params }: { params: Promise<{ token: strin
         </ol>
       )}
 
+      {job.status === "drawing" && drawing?.status === "customer" && (
+        <div className="status-card">
+          <div>
+            <b>Drawing{drawing.n > 1 ? `, version ${drawing.n}` : ""}</b>
+            <p>Approve it or tell us what to change. Nothing is cut until you approve.</p>
+          </div>
+          <Link href={`/approve/${drawing.approvalToken}`} className="btn btn--accent">Check drawing</Link>
+        </div>
+      )}
       {job.status === "quoted" && quote?.status === "sent" && (
         <div className="status-card">
           <div>

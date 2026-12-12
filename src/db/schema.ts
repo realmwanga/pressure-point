@@ -19,7 +19,7 @@ export type MaterialKey = "mild" | "stainless" | "aluminum" | "galv";
 export type LaserMachine = { type: string; kw: string; bed: string; more?: string };
 
 export type JobStatus =
-  | "new" | "quoting" | "quoted" | "ordered" | "in_production" | "ready" | "shipped" | "delivered"
+  | "new" | "drawing" | "quoting" | "quoted" | "ordered" | "in_production" | "ready" | "shipped" | "delivered"
   | "lost" | "cancelled";
 
 export const customers = pgTable("customers", {
@@ -218,6 +218,40 @@ export const events = pgTable(
   },
   (t) => [index("events_job_idx").on(t.jobId)],
 );
+
+/**
+ * Drawings made in-house for RFQs that arrived without one. One row per round:
+ * brief to the designer, drawing back, team check, customer approval or changes (which starts the next round).
+ */
+export type DesignFile = { name: string; pathname: string; size: number; ext: string; dxf: DxfInfo | null };
+export type DesignStatus = "drawing" | "review" | "customer" | "approved" | "changes" | "redo" | "cancelled";
+export const designs = pgTable(
+  "designs",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    n: integer("n").notNull(),
+    status: text("status").$type<DesignStatus>().notNull().default("drawing"),
+    brief: text("brief").notNull(),
+    designerName: text("designer_name"),
+    designerEmail: text("designer_email"),
+    designerToken: text("designer_token").notNull().unique(), // /d/<token>: the designer's page
+    approvalToken: text("approval_token").notNull().unique(), // /approve/<token>: the customer's page
+    files: jsonb("files").$type<DesignFile[]>().notNull().default([]),
+    designerNote: text("designer_note"),
+    teamNote: text("team_note"), // sent to the customer with the drawing, or to the designer when sent back
+    customerComment: text("customer_comment"),
+    approvedName: text("approved_name"),
+    createdBy: text("created_by"),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    drawnAt: timestamp("drawn_at", { withTimezone: true }),
+    toCustomerAt: timestamp("to_customer_at", { withTimezone: true }),
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [index("designs_job_idx").on(t.jobId)],
+);
+export type Design = typeof designs.$inferSelect;
 
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),

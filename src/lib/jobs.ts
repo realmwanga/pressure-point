@@ -59,6 +59,7 @@ export async function createJob(input: {
   parts: IntakePart[]; files: IntakeFile[];
   requiredBy: string; dateFlexible: boolean; deliveryMethod: "delivery" | "pickup"; deliveryAddress: string;
   nda: boolean; certifications: string[]; certNotes: string; notes: string; referral: string;
+  noDrawing?: boolean;
 }) {
   const db = await getDb();
   const email = input.email.trim().toLowerCase();
@@ -80,7 +81,7 @@ export async function createJob(input: {
     ref = `PP-${next}`;
     try {
       await db.insert(t.jobs).values({
-        id: jobId, ref, customerId, token, status: "new",
+        id: jobId, ref, customerId, token, status: input.noDrawing ? "drawing" : "new",
         requiredBy: input.requiredBy || null, dateFlexible: input.dateFlexible,
         deliveryMethod: input.deliveryMethod, deliveryAddress: input.deliveryAddress || null,
         nda: input.nda, certifications: input.certifications, certNotes: input.certNotes || null,
@@ -109,6 +110,7 @@ export async function createJob(input: {
     })),
   );
   await logEvent(jobId, "customer", "rfq", `RFQ received: ${input.parts.length} part${input.parts.length > 1 ? "s" : ""}, ${input.files.length} file${input.files.length === 1 ? "" : "s"}.`, true);
+  if (input.noDrawing) await logEvent(jobId, "system", "drawing", "No drawing yet: send the designer a brief.");
   return { jobId, ref, token };
 }
 

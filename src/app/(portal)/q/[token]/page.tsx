@@ -8,7 +8,6 @@ import { quoteByToken } from "@/lib/portal";
 import { site } from "@/lib/site";
 import { quoteTerms } from "@/lib/terms";
 import { acceptQuoteAction, declineQuoteAction } from "../../actions";
-import { PrintButton } from "./PrintButton";
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }) {
   const d = await quoteByToken((await params).token);
@@ -39,7 +38,7 @@ export default async function Quote({ params, searchParams }: { params: Promise<
           <h1 className="ptitle">{open ? "Your quote." : q.status === "accepted" ? "Order confirmed." : "Quote"}</h1>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <PrintButton />
+          <a className="btn btn--ghost btn--sm" href={`/q/${token}/pdf`}>Download PDF</a>
           <Link href={`/t/${job.token}`} className="btn btn--ghost btn--sm">Order status</Link>
         </div>
       </div>

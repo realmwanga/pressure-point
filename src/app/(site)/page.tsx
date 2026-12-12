@@ -11,7 +11,7 @@ const steps = [
 ];
 
 const tiles = [
-  { k: "One price", t: "One firm quote", b: "No haggling, no calling around. One price for the whole job, and one invoice." },
+  { k: "One price", t: "One firm quote", b: `In ${site.quoteTurnaround}. No haggling, no calling around. One price for the whole job, and one invoice.` },
   { k: "Checked by people", t: "Nothing is automatic", b: "A person looks at every drawing before it is quoted or cut." },
   { k: "Tracked", t: "You always know where it is", b: "A private tracking page and an email at every step, from quote to delivery." },
   { k: "Materials", t: "Steel, stainless, aluminum", b: "Thin sheet to thick plate. One-offs, prototypes and production runs." },
@@ -26,6 +26,7 @@ export default function Home() {
             <div className="hero__kicker">
               <span className="label"><b>●</b> Laser cutting</span>
               <span className="label">Shipping across Canada</span>
+              <span className="label">Firm quote in {site.quoteTurnaround}</span>
             </div>
             <h1 className="h-display hero__title">
               Send the file. <span className="accent">We&rsquo;ll get it cut.</span>
@@ -97,7 +98,7 @@ export default function Home() {
           </Link>
           <Link href="/rfq" className="hs-link hs-link--accent">
             <span className="hs-tile__k">Ready now?</span>
-            <b>Send your file and get one firm quote</b>
+            <b>Send your file. Firm quote in {site.quoteTurnaround}</b>
             <span className="hs-link__go">Get a quote <Arrow /></span>
           </Link>
           <Link href="/partners" className="hs-link hs-link--dark">

@@ -556,3 +556,19 @@
 .ops-offline h1 { font-size: 40px; margin: 8px 0 12px; }
 .ops-offline p { line-height: 1.5; }
 @media (display-mode: standalone) { .ops__bar { padding-top: max(10px, env(safe-area-inset-top)); } }
+
+/* ---------- drawing step + PDF menu ---------- */
+.dbrief { display: grid; gap: 10px; }
+.dbrief .textarea { font-size: 14px; line-height: 1.55; }
+.dbrief__show { margin-top: 8px; }
+.dbrief__show p { margin: 8px 0 0; font-size: 13.5px; color: var(--ink-2, #3a4651); }
+.dreview { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule-soft); }
+.dreview__go { display: flex; gap: 8px; flex-wrap: wrap; }
+.dreview__go .input { flex: 1 1 220px; }
+.pdfmenu { display: grid; gap: 2px; min-width: 260px; }
+.pdfmenu a { display: grid; padding: 9px 10px; text-decoration: none; color: inherit; font-weight: 600; font-size: 14px; }
+.pdfmenu a:hover { background: #f4f1ea; }
+.pdfmenu small { font-weight: 400; color: var(--ink-3, #6b7680); font-size: 12px; }
+.pdf-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.dprev { max-width: 420px; margin-top: 10px; }
+.dskip { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--ink-3, #6b7680); text-decoration: underline; cursor: pointer; }

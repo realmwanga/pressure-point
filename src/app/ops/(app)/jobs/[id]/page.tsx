@@ -7,10 +7,11 @@ import { fmtMm } from "@/lib/dxf";
 import { baseUrl, fileLinks, getJob, getPricing, listShops } from "@/lib/jobs";
 import { money } from "@/lib/money";
 import { addDays, todayIso } from "@/lib/pricing";
-import { PIPELINE, stageIndex } from "@/lib/status";
+import { pipelineFor, stageAt, stageIndex } from "@/lib/status";
+import { defaultBrief, designLinks, designsFor, getDesigner } from "@/lib/designs";
 import {
-  enterShopQuoteAction, internalNotesAction, noteAction, recordOrderAction, requestQuotesAction,
-  resendQuoteAction, shopRequestAction, statusAction,
+  enterShopQuoteAction, internalNotesAction, needsDrawingAction, noteAction, recordOrderAction, requestQuotesAction,
+  resendQuoteAction, reviewDrawingAction, sendBriefAction, shopRequestAction, statusAction,
 } from "../../../actions";
 import { QuoteBuilder } from "./QuoteBuilder";
 import { rankShops, smsHref } from "@/lib/shop-profile";
@@ -29,7 +30,13 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const full = await getJob(id);
   if (!full) notFound();
   const { job, customer, parts, files, requests, quotes, events } = full;
-  const [settings, shops, origin, links] = await Promise.all([getPricing(), listShops(), baseUrl(), fileLinks(files)]);
+  const [settings, shops, origin, links, rounds, designer] = await Promise.all([getPricing(), listShops(), baseUrl(), fileLinks(files), designsFor(id), getDesigner()]);
+  const round = rounds[0] ?? null; // latest drawing round
+  const openRound = round && ["drawing", "review", "customer"].includes(round.status) ? round : null;
+  const roundFiles = round ? await designLinks(round.files) : [];
+  const drew = job.status === "drawing" || rounds.length > 0;
+  const rail = pipelineFor(drew);
+  const railAt = stageAt(rail, job.status, rounds.some((r) => r.status === "approved"));
 
   const fileById = new Map(files.map((f) => [f.id, f]));
   const totalQty = parts.reduce((s, p) => s + p.quantity, 0);
@@ -59,6 +66,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const next = (() => {
     if (closed) return { t: "Closed", d: job.lostReason ?? "" };
     switch (job.status) {
+      case "drawing": return !openRound ? { t: "Send the designer a brief", d: "No drawing came with this RFQ. Check the brief below and send it." }
+        : openRound.status === "drawing" ? { t: "Designer is drawing it", d: `Round ${openRound.n}, sent ${ago(openRound.sentAt)} to ${openRound.designerName || openRound.designerEmail || "the designer"}.` }
+        : openRound.status === "review" ? { t: "Check the drawing", d: "The designer sent it back. Send it to the customer to approve, or back to the designer." }
+        : { t: "Waiting on the customer to approve the drawing", d: `Sent ${ago(openRound.toCustomerAt)}${openRound.viewedAt ? `, opened ${ago(openRound.viewedAt)}` : ", not opened yet"}.` };
       case "new": return best ? { t: `Send it to ${best.shop.name}`, d: "Best fit for the material, thickness and part size. They get an email now; text them from your phone with the button after sending." } : { t: "Pick a shop", d: "No approved shop matches every part. Check the list below or ask several to bid." };
       case "quoting": return quotedReqs.length
         ? { t: "Build the customer quote", d: `${quotedReqs.length} of ${activeReqs.length} shops have priced it. Cheapest: ${cheapest?.shop.name} at ${money(cheapest?.r.totalCents ?? 0)}.` }
@@ -87,6 +98,17 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </div>
         </div>
         <div className="jhead__actions">
+          <details className="menu">
+            <summary className="obtn obtn--ghost">Export PDF</summary>
+            <div className="menu__pop pdfmenu">
+              <a href={`/ops/jobs/${job.id}/pdf`} target="_blank">Job summary <small>internal: costs, margin, shops</small></a>
+              <a href={`/t/${job.token}/pdf`} target="_blank">Progress report <small>for the customer</small></a>
+              {(live ?? quotes.find((q) => q.status !== "draft")) && <a target="_blank" href={`/q/${(live ?? quotes.find((q) => q.status !== "draft"))!.token}/pdf`}>Quote {(live ?? quotes.find((q) => q.status !== "draft"))!.number} <small>for the customer</small></a>}
+              {(awarded ?? activeReqs[0]) && <a target="_blank" href={`/s/${(awarded ?? activeReqs[0])!.r.token}/pdf`}>{awarded ? "Purchase order" : "Shop job sheet"} <small>for {(awarded ?? activeReqs[0])!.shop.name}, no customer details</small></a>}
+              {round && <a target="_blank" href={`/d/${round.designerToken}/pdf`}>Design brief <small>round {round.n}</small></a>}
+              {round && round.files.length > 0 && <a target="_blank" href={`/approve/${round.approvalToken}/pdf`}>Drawing for approval <small>round {round.n}</small></a>}
+            </div>
+          </details>
           <a className="obtn obtn--ghost" href={trackUrl} target="_blank">Customer view ↗</a>
           {!closed && job.status !== "delivered" && (
             <details className="menu">
@@ -107,8 +129,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
       {!closed && (
         <ol className="rail" aria-label="Job stage">
-          {PIPELINE.map((p, i) => (
-            <li key={p.key} className={i < stage ? "done" : i === stage ? "now" : ""}><span>{p.label}</span></li>
+          {rail.map((p, i) => (
+            <li key={p.key} className={i < railAt ? "done" : i === railAt ? "now" : ""}><span>{p.label}</span></li>
           ))}
         </ol>
       )}
@@ -150,6 +172,78 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               </ul>
             )}
           </section>
+
+          {/* ---------- drawing (RFQs that came without one) ---------- */}
+          {(job.status === "drawing" || rounds.length > 0) && (
+            <section className="osec">
+              <h2 className="osec__title">Drawing <span className="muted">· made by our designer, approved by the customer</span></h2>
+              {!openRound && job.status === "drawing" && (
+                <form action={sendBriefAction.bind(null, job.id)} className="dbrief">
+                  <label className="field"><span>Brief for {designer.name || "the designer"}{designer.email ? ` (${designer.email})` : ""}</span>
+                    <textarea name="brief" className="textarea" rows={10} defaultValue={round && round.status !== "approved" ? round.brief : defaultBrief(full)} required />
+                  </label>
+                  {!designer.email && <p className="muted small">No designer email saved yet, so nothing is emailed. Add one under <Link href="/ops/settings">Pricing → Designer</Link>, or copy the designer link after sending.</p>}
+                  <div className="req__actions">
+                    <button className="obtn obtn--accent">Send brief{designer.name ? ` to ${designer.name.split(" ")[0]}` : ""}</button>
+                  </div>
+                </form>
+              )}
+              {round && (
+                <div className={`req req--${round.status}`}>
+                  <div className="req__top">
+                    <div>
+                      <b>Round {round.n}</b> <span className="muted">· {round.designerName || round.designerEmail || "designer"}</span>
+                      <div className="req__sub">
+                        <Pill tone={round.status === "approved" ? "ok" : round.status === "review" ? "accent" : round.status === "customer" ? "info" : "neutral"}>
+                          {({ drawing: "being drawn", review: "check it", customer: "with customer", approved: "approved", changes: "changes asked", redo: "sent back", cancelled: "cancelled" } as const)[round.status]}
+                        </Pill>
+                        <span className="muted">brief sent {ago(round.sentAt)}{round.drawnAt && ` · drawn ${ago(round.drawnAt)}`}{round.toCustomerAt && ` · to customer ${ago(round.toCustomerAt)}`}{round.decidedAt && round.status === "approved" && ` · approved by ${round.approvedName}`}</span>
+                      </div>
+                    </div>
+                  </div>
+                  {roundFiles.filter((f) => f.dxf).map((f) => <div key={f.pathname} className="dprev"><PartPreview dxf={f.dxf!} label={f.name} /></div>)}
+                  {roundFiles.length > 0 && <ul className="flist">{roundFiles.map((f) => <li key={f.pathname}><a href={f.url}>{f.name}</a></li>)}</ul>}
+                  {round.designerNote && <p className="req__notes">Designer: “{round.designerNote}”</p>}
+                  {round.customerComment && <p className="req__notes">Customer: “{round.customerComment}”</p>}
+                  <details className="dbrief__show"><summary className="mini-link">Brief</summary><p style={{ whiteSpace: "pre-wrap" }}>{round.brief}</p></details>
+                  {round.status === "review" && (
+                    <div className="dreview">
+                      <form action={reviewDrawingAction.bind(null, job.id, round.id)} className="dreview__go">
+                        <input type="hidden" name="op" value="customer" />
+                        <input name="note" className="input" placeholder="Note to the customer (optional)" />
+                        <button className="obtn obtn--accent">Send to customer to approve</button>
+                      </form>
+                      <form action={reviewDrawingAction.bind(null, job.id, round.id)} className="dreview__go">
+                        <input type="hidden" name="op" value="back" />
+                        <input name="note" className="input" placeholder="What the designer should change" required />
+                        <button className="obtn obtn--ghost">Send back to designer</button>
+                      </form>
+                    </div>
+                  )}
+                  <div className="req__actions">
+                    {openRound?.status === "drawing" && <CopyButton text={`${origin}/d/${round.designerToken}`} label="Copy designer link" />}
+                    {openRound?.status === "customer" && <CopyButton text={`${origin}/approve/${round.approvalToken}`} label="Copy approval link" />}
+                    {round.status === "customer" && customer.phone && <a className="obtn obtn--ghost obtn--xs" href={smsHref(customer.phone, `Hi ${customer.name.split(" ")[0]}, your drawing for ${job.ref} is ready to check: ${origin}/approve/${round.approvalToken}`)}>Text the customer</a>}
+                    <a className="obtn obtn--ghost obtn--xs" href={`/d/${round.designerToken}/pdf`}>Brief PDF</a>
+                    {round.files.length > 0 && <a className="obtn obtn--ghost obtn--xs" href={`/approve/${round.approvalToken}/pdf`}>Drawing PDF</a>}
+                  </div>
+                </div>
+              )}
+              {job.status === "drawing" && (
+                <form action={needsDrawingAction.bind(null, job.id)} style={{ marginTop: 10 }}>
+                  <input type="hidden" name="needs" value="no" />
+                  <button className="dskip">Customer sent a drawing after all? Skip this step</button>
+                </form>
+              )}
+            </section>
+          )}
+          {job.status === "new" && rounds.length === 0 && parts.some((p) => !p.fileId) && (
+            <form action={needsDrawingAction.bind(null, job.id)} className="inline-form">
+              <input type="hidden" name="needs" value="yes" />
+              <span className="muted small">No cutting file on {parts.filter((p) => !p.fileId).length === parts.length ? "any part" : "some parts"}.</span>
+              <button className="obtn obtn--ghost obtn--xs">Needs a drawing: brief the designer</button>
+            </form>
+          )}
 
           {/* ---------- shop quotes ---------- */}
           <section className="osec">
@@ -214,6 +308,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 })}
               </div>
             )}
+            {job.status === "drawing" && <p className="muted">Shops get it once the customer approves the drawing.</p>}
             {!closed && ["new", "quoting", "quoted"].includes(job.status) && (
               ranked.length ? (
                 <>
@@ -325,7 +420,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           )}
 
           {/* ---------- production & delivery ---------- */}
-          {stage >= 3 && !closed && (
+          {stage >= stageIndex("ordered") && !closed && (
             <section className="osec">
               <h2 className="osec__title">Production &amp; delivery</h2>
               <div className="prod">

@@ -7,7 +7,7 @@ import { PIPELINE } from "@/lib/status";
 
 export const metadata = { title: "Pipeline" };
 
-const COLS: JobStatus[] = ["new", "quoting", "quoted", "ordered", "in_production", "ready", "shipped"];
+const COLS: JobStatus[] = ["new", "drawing", "quoting", "quoted", "ordered", "in_production", "ready", "shipped"];
 
 export default async function Pipeline({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
@@ -27,7 +27,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
   const wonMargin = wonValue - sum(won, "quoteCost");
 
   const kpis = [
-    { k: "Need a quote", v: String(by(["new", "quoting"]).length), s: `${by(["new"]).length} not yet sent to shops` },
+    { k: "Need a quote", v: String(by(["new", "drawing", "quoting"]).length), s: `${by(["new"]).length} not yet sent to shops · ${by(["drawing"]).length} being drawn` },
     { k: "Quotes out", v: money(sum(quotedOut, "quoteTotal")), s: `${quotedOut.length} waiting on customers` },
     { k: "On order", v: money(sum(onOrder, "quoteTotal")), s: `${onOrder.length} jobs in the shops` },
     { k: "Won · 30 days", v: money(wonValue), s: wonValue ? `${money(wonMargin)} margin · ${((wonMargin / wonValue) * 100).toFixed(0)}%` : "No orders yet" },
@@ -41,6 +41,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
           <p className="olabel">Laser cutting</p>
           <h1 className="otitle">Pipeline</h1>
         </div>
+        <a className="obtn obtn--ghost" href="/ops/report/pdf">Pipeline report (PDF)</a>
         <form className="osearch" role="search">
           <input name="q" defaultValue={q} placeholder="Search ref, company, contact" className="input" />
         </form>

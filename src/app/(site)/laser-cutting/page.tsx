@@ -80,7 +80,7 @@ export default function LaserCutting() {
                 </ul>
               </div>
               <div>
-                <p className="label">Quote target</p>
+                <p className="label">Firm quote in</p>
                 <p style={{ margin: "8px 0 0", fontWeight: 600, fontSize: 20 }}>{site.quoteTurnaround}</p>
               </div>
               <div>

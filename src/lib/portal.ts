@@ -17,14 +17,17 @@ export async function trackingByToken(token: string) {
   const db = await getDb();
   const job = await db.query.jobs.findFirst({ where: eq(t.jobs.token, token) });
   if (!job) return null;
-  const [customer, parts, files, quotes, events] = await Promise.all([
+  const [customer, parts, files, quotes, events, rounds] = await Promise.all([
     db.query.customers.findFirst({ where: eq(t.customers.id, job.customerId) }),
     db.query.parts.findMany({ where: eq(t.parts.jobId, job.id), orderBy: asc(t.parts.idx) }),
     db.query.files.findMany({ where: eq(t.files.jobId, job.id) }),
     db.query.quotes.findMany({ where: and(eq(t.quotes.jobId, job.id), inArray(t.quotes.status, ["sent", "accepted"])), orderBy: desc(t.quotes.n) }),
     db.query.events.findMany({ where: and(eq(t.events.jobId, job.id), eq(t.events.customerVisible, true)), orderBy: desc(t.events.at) }),
+    db.query.designs.findMany({ where: eq(t.designs.jobId, job.id), orderBy: desc(t.designs.n) }),
   ]);
-  return { job, customer: customer!, parts, files, quote: quotes[0] ?? null, events };
+  // The customer only sees drawing rounds that were sent to them.
+  const shown = rounds.filter((r) => ["customer", "approved", "changes"].includes(r.status));
+  return { job, customer: customer!, parts, files, quote: quotes[0] ?? null, events, drew: job.status === "drawing" || rounds.length > 0, drawing: shown[0] ?? null };
 }
 
 export async function quoteByToken(token: string) {

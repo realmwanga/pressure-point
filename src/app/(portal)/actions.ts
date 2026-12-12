@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { acceptQuote, declineQuote } from "@/lib/jobs";
+import { approveDrawing, requestDrawingChanges } from "@/lib/designs";
 
 /**
  * Actions for the no-login pages. The token in the URL is the only credential,
@@ -32,3 +33,30 @@ export async function declineQuoteAction(token: string, fd: FormData) {
   back(`/q/${token}`);
 }
 
+
+/* ---------- customer drawing approval ---------- */
+
+export async function approveDrawingAction(token: string, fd: FormData) {
+  if (!TOKEN.test(token)) return;
+  const name = str(fd, "name", 120);
+  if (!name) back(`/approve/${token}`, "Please type your name to approve.");
+  if (fd.get("agree") !== "on") back(`/approve/${token}`, "Please tick the box to confirm you've checked the drawing.");
+  try {
+    await approveDrawing(token, name);
+  } catch (e) {
+    back(`/approve/${token}`, (e as Error).message);
+  }
+  back(`/approve/${token}`);
+}
+
+export async function drawingChangesAction(token: string, fd: FormData) {
+  if (!TOKEN.test(token)) return;
+  const comment = str(fd, "comment", 3000);
+  if (comment.length < 3) back(`/approve/${token}`, "Please tell us what to change.");
+  try {
+    await requestDrawingChanges(token, comment);
+  } catch (e) {
+    back(`/approve/${token}`, (e as Error).message);
+  }
+  back(`/approve/${token}`);
+}

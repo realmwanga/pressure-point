@@ -1,14 +1,15 @@
 import { getPricing } from "@/lib/jobs";
 import { money } from "@/lib/money";
 import { price } from "@/lib/pricing";
-import { savePricingAction } from "../../actions";
+import { saveDesignerAction, savePricingAction } from "../../actions";
+import { getDesigner } from "@/lib/designs";
 
 export const metadata = { title: "Pricing" };
 
 const d = (c: number) => (c / 100).toFixed(2);
 
 export default async function Settings() {
-  const s = await getPricing();
+  const [s, designer] = await Promise.all([getPricing(), getDesigner()]);
   const ex = price({ lines: [{ partId: "x", label: "Bracket", qty: 50, unitCostCents: 420, overrideUnitCents: null }], markupPct: s.markupPct, extraCostCents: 0, deliveryCostCents: 0, deliveryCents: s.defaultDeliveryCents }, s);
   const small = price({ lines: [{ partId: "x", label: "Plate", qty: 4, unitCostCents: 1150, overrideUnitCents: null }], markupPct: s.markupPct, extraCostCents: 0, deliveryCostCents: 0, deliveryCents: 0 }, s);
 
@@ -53,6 +54,13 @@ export default async function Settings() {
         </form>
 
         <aside className="jside" style={{ marginTop: 0 }}>
+          <form action={saveDesignerAction} className="card" id="designer">
+            <span className="olabel">Designer</span>
+            <p className="small muted" style={{ margin: 0 }}>Gets the brief when an RFQ comes in without a drawing, and uploads the drawing from a private link. No login.</p>
+            <label className="field"><span>Name</span><input name="name" className="input" defaultValue={designer.name} /></label>
+            <label className="field"><span>Email</span><input name="email" type="email" className="input" defaultValue={designer.email} /></label>
+            <button className="obtn obtn--ghost obtn--xs">Save designer</button>
+          </form>
           <div className="card">
             <span className="olabel">What this does to a typical job</span>
             <div className="example">

@@ -20,7 +20,7 @@ export default function RfqPage() {
           <p className="label label--rule"><b>RFQ</b> Laser cutting quote</p>
           <h1 className="h1">Send us your file.</h1>
           <p className="lead">
-            Have a file? Add it. No file yet? Just describe what you need. Our target is{" "}
+            Have a file? Add it. No file yet? Just describe what you need. We promise a firm quote in{" "}
             {site.quoteTurnaround} for a complete request.
           </p>
           <p className="hint" style={{ marginTop: 12 }}>

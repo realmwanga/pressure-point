@@ -49,7 +49,7 @@ export default function HowItWorks() {
         <div className="wrap split">
           <div>
             <p className="label label--rule"><b>§01</b> What to send</p>
-            <h2 className="h2" style={{ marginTop: 18 }}>A complete package gets a fast, firm quote.</h2>
+            <h2 className="h2" style={{ marginTop: 18 }}>A complete package gets a firm quote in {site.quoteTurnaround}.</h2>
             <p className="lead" style={{ marginTop: 20 }}>
               Missing information is the main reason quotes stall. Not sure about something? Send what you have and
               we&rsquo;ll ask.

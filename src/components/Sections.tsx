@@ -26,7 +26,7 @@ const ops = [
   {
     op: "20",
     title: "We match and quote",
-    body: `We price the job with the shop that has the right laser, material and capacity, and send you one firm quote to review online. Target: ${site.quoteTurnaround}.`,
+    body: `We price the job with the shop that has the right laser, material and capacity, and send you one firm quote to review online. Promised in ${site.quoteTurnaround}.`,
     who: "Pressure Point",
     out: "One quote, accept online",
   },

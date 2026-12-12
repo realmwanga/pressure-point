@@ -9,7 +9,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["@electric-sql/pglite"],
+  serverExternalPackages: ["@electric-sql/pglite", "@react-pdf/renderer"],
+  // PDF routes read their fonts from disk.
+  outputFileTracingIncludes: { "/**/pdf": ["./src/pdf/fonts/**/*"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

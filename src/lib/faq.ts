@@ -10,7 +10,7 @@ export const faqs: { q: string; a: string[] }[] = [
   },
   {
     q: "How quickly will I get a quote?",
-    a: [`Our target is ${site.quoteTurnaround} for a complete request: a clean DXF, quantity, material and thickness. You'll get a link to review and accept the quote online.`],
+    a: [`We promise a firm quote in ${site.quoteTurnaround} for a complete request: a clean DXF, quantity, material and thickness. You'll get a link to review and accept the quote online.`],
   },
   {
     q: "What file should I send?",

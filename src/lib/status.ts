@@ -2,6 +2,7 @@ import type { JobStatus } from "@/db/schema";
 
 export const PIPELINE: { key: JobStatus; label: string; customer: string; hint: string }[] = [
   { key: "new", label: "New RFQ", customer: "Received", hint: "Review package, request shop quotes" },
+  { key: "drawing", label: "Drawing", customer: "Drawing", hint: "No drawing sent: designer draws it, customer approves" },
   { key: "quoting", label: "Shop quoting", customer: "Being quoted", hint: "Waiting on shop prices" },
   { key: "quoted", label: "Quote sent", customer: "Quote ready", hint: "Waiting on customer" },
   { key: "ordered", label: "Ordered", customer: "Order confirmed", hint: "PO in, shop awarded" },
@@ -21,8 +22,16 @@ export const statusLabel = (s: JobStatus) =>
 export const customerLabel = (s: JobStatus) =>
   PIPELINE.find((p) => p.key === s)?.customer ?? CLOSED.find((p) => p.key === s)?.customer ?? s;
 export const stageIndex = (s: JobStatus) => PIPELINE.findIndex((p) => p.key === s);
+/** The stages a job goes through: the drawing step only shows for jobs that needed one. */
+export const pipelineFor = (withDrawing: boolean) => PIPELINE.filter((p) => withDrawing || p.key !== "drawing");
+/** Where a job sits on its steps. After the drawing is approved the job is "new" again (ready for a shop), shown as past the drawing. */
+export const stageAt = (steps: { key: JobStatus }[], status: JobStatus, drawingApproved: boolean) => {
+  const d = steps.findIndex((p) => p.key === "drawing");
+  if (status === "new" && drawingApproved && d >= 0) return d + 1;
+  return steps.findIndex((p) => p.key === status);
+};
 
-export const ACTIVE: JobStatus[] = ["new", "quoting", "quoted", "ordered", "in_production", "ready", "shipped"];
+export const ACTIVE: JobStatus[] = ["new", "drawing", "quoting", "quoted", "ordered", "in_production", "ready", "shipped"];
 
 export const MATERIALS = [
   "Mild steel (A36 / 44W)",

@@ -69,7 +69,7 @@ export async function POST(request: Request) {
       replyTo: r.email,
       subject: `New RFQ ${job.ref} · ${r.company} · ${r.parts.length} part${r.parts.length > 1 ? "s" : ""}`,
       html: layout({
-        heading: `New RFQ ${esc(job.ref)}`,
+        heading: `New RFQ ${esc(job.ref)}${r.noDrawing ? " · needs a drawing" : ""}`,
         intro: `${esc(r.company)} · ${esc(r.name)} · due ${esc(due)}${r.nda ? ` · <strong style="color:#b42318">NDA requested</strong>` : ""}`,
         body: table([["Parts", esc(partsText)], ["Files", esc(files.map((f) => f.name).join("\n"))], ["Notes", esc(r.notes)]]),
         cta: { href: `${origin}/ops/jobs/${job.jobId}`, label: "Open in Ops" },
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       subject: `We have your RFQ (${job.ref})`,
       html: layout({
         heading: "Thanks, we have your RFQ.",
-        intro: `Hi ${esc(r.name.split(" ")[0])}, request <strong>${esc(job.ref)}</strong> is in. We'll check your files, get it priced by the right shop and send you one firm quote, usually within ${esc(site.quoteTurnaround)}.${r.nda ? " You asked for an NDA, so we'll send that first." : ""}`,
+        intro: `Hi ${esc(r.name.split(" ")[0])}, request <strong>${esc(job.ref)}</strong> is in. ${r.noDrawing ? "Our designer will draw the part and send it to you to check. Once you approve the drawing, you'll have one firm quote in ${esc(site.quoteTurnaround)}." : `We'll check your files, get it priced by the right shop and send you one firm quote in ${esc(site.quoteTurnaround)}.`}${r.nda ? " You asked for an NDA, so we'll send that first." : ""}`,
         body: table([["Reference", esc(job.ref)], ["Parts", esc(partsText)], ["Needed", esc(due)]]),
         cta: { href: `${origin}/t/${job.token}`, label: "Track this request" },
       }),

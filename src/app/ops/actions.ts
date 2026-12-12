@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import { toCents } from "@/lib/money";
 import { approveShop, setShopStatus } from "@/lib/shops";
 import type { JobStatus, ShopStatus } from "@/db/schema";
+import { saveDesigner, sendBrief, sendDrawingBack, sendDrawingToCustomer, setNeedsDrawing } from "@/lib/designs";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const actor = (u: string) => `ops:${u}`;
@@ -171,5 +172,39 @@ export async function savePricingAction(fd: FormData) {
     priceStepCents: toCents(str(fd, "priceStep")), taxPct: n("taxPct"), quoteValidDays: n("quoteValidDays"),
     bufferDays: n("bufferDays"), defaultDeliveryCents: toCents(str(fd, "defaultDelivery")),
   });
+  revalidatePath("/ops/settings");
+}
+
+/* ---------- drawings for RFQs without one ---------- */
+
+export async function needsDrawingAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  await setNeedsDrawing(jobId, str(fd, "needs") === "yes", actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function sendBriefAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  const brief = str(fd, "brief").slice(0, 8000);
+  if (brief.length < 10) return;
+  await sendBrief(jobId, brief, actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function reviewDrawingAction(jobId: string, designId: string, fd: FormData) {
+  const u = await requireOps();
+  const note = str(fd, "note").slice(0, 2000);
+  if (str(fd, "op") === "back") {
+    if (!note) return;
+    await sendDrawingBack(designId, note, actor(u));
+  } else await sendDrawingToCustomer(designId, note, actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function saveDesignerAction(fd: FormData) {
+  await requireOps();
+  const email = str(fd, "email");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+  await saveDesigner({ name: str(fd, "name").slice(0, 120), email: email.slice(0, 200) });
   revalidatePath("/ops/settings");
 }
