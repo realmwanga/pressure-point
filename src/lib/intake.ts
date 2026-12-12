@@ -22,7 +22,7 @@ export function rateLimited(request: Request) {
 export const looksAutomated = (hp: string, startedAt: number) => hp !== "" || Date.now() - startedAt < 2500;
 
 async function readText(pathname: string) {
-  if (uploadMode() === "blob") {
+  if (uploadMode() !== "local") {
     const r = await get(pathname, { access: "private" });
     if (!r?.stream) throw new Error("missing");
     return await new Response(r.stream).text();
@@ -31,7 +31,7 @@ async function readText(pathname: string) {
 }
 
 async function sizeOf(pathname: string) {
-  if (uploadMode() === "blob") return (await head(pathname)).size;
+  if (uploadMode() !== "local") return (await head(pathname)).size;
   return (await stat(path.join(process.cwd(), ".data", "uploads", pathname))).size;
 }
 

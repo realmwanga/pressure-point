@@ -1,5 +1,6 @@
 "use client";
-import { upload } from "@vercel/blob/client";
+import { upload, uploadPresigned } from "@vercel/blob/client";
+import type { UploadMode } from "@/lib/files";
 import { useCallback, useId, useRef, useState } from "react";
 import { extOf, fmtBytes, isAcceptedName, safeFileName } from "@/lib/filename";
 import { acceptedExtensions, MAX_FILE_MB, MAX_FILES } from "@/lib/site";
@@ -18,7 +19,7 @@ export type FileItem = {
 type Props = {
   kind: "rfq" | "shops";
   draftId: string;
-  mode: "blob" | "local";
+  mode: UploadMode;
   items: FileItem[];
   setItems: React.Dispatch<React.SetStateAction<FileItem[]>>;
   title?: string;
@@ -73,8 +74,9 @@ export function FileDrop({ kind, draftId, mode, items, setItems, title = "Drop d
         onAdd?.(key, file);
         const onProgress = (p: number) => patch(key, { progress: Math.round(p) });
         const job =
-          mode === "blob"
-            ? upload(`${kind}/${draftId}/${safeFileName(file.name)}`, file, {
+          mode !== "local"
+            ? (mode === "presigned" ? uploadPresigned : upload)(
+                `${kind}/${draftId}/${mode === "presigned" ? `${Math.random().toString(36).slice(2, 8)}-` : ""}${safeFileName(file.name)}`, file, {
                 access: "private",
                 handleUploadUrl: "/api/upload",
                 multipart: file.size > 25 * 1024 * 1024,
