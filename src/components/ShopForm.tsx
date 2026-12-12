@@ -206,8 +206,8 @@ export function ShopForm({ mode }: { mode: "blob" | "local" }) {
         <label className="check" style={{ width: "100%" }}>
           <input id="s-agree" type="checkbox" checked={f.agree} onChange={set("agree")} {...inv("agree")} />
           <span>
-            I understand that on JP Fehr jobs, JP Fehr is the customer and the point of contact with the end client, and our shop
-            won&rsquo;t contact those clients directly about JP Fehr work.
+            I understand that on Pressure Point jobs, Pressure Point is the customer and the point of contact with the end client, and our shop
+            won&rsquo;t contact those clients directly about Pressure Point work.
           </span>
         </label>
         {err("agree")}

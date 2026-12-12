@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { capabilities } from "@/lib/capabilities";
 import { site, serviceArea } from "@/lib/site";
-import { Mark } from "./Logo";
+import { Logo } from "./Logo";
 
 export function Footer() {
   const year = new Date().getFullYear();
@@ -11,19 +10,20 @@ export function Footer() {
         <div className="ftr__top">
           <div className="ftr__cta">
             <p className="label label--rule">Start here</p>
-            <p className="h2">Have a drawing on your desk? Send it over.</p>
+            <p className="h2">Got a DXF on your desk? Send it over.</p>
             <div className="btn-row" style={{ marginTop: 28 }}>
-              <Link href="/rfq" className="btn btn--accent">Request a quote</Link>
+              <Link href="/rfq" className="btn btn--accent">Get a quote</Link>
               <a href={`mailto:${site.email}`} className="btn btn--ghost">{site.email}</a>
             </div>
           </div>
           <div className="ftr__cols">
             <div>
-              <p className="label">Capabilities</p>
+              <p className="label">Laser cutting</p>
               <ul>
-                {capabilities.map((c) => (
-                  <li key={c.slug}><Link href={`/capabilities/${c.slug}`}>{c.title}</Link></li>
-                ))}
+                <li><Link href="/laser-cutting">Service overview</Link></li>
+                <li><Link href="/laser-cutting#materials">Materials &amp; thickness</Link></li>
+                <li><Link href="/laser-cutting#files">Preparing your DXF</Link></li>
+                <li><Link href="/rfq">Get a quote</Link></li>
               </ul>
             </div>
             <div>
@@ -32,7 +32,6 @@ export function Footer() {
                 <li><Link href="/how-it-works">How it works</Link></li>
                 <li><Link href="/shops">Become a shop partner</Link></li>
                 <li><Link href="/about">About</Link></li>
-                <li><Link href="/rfq">Request a quote</Link></li>
                 <li><Link href="/privacy">Privacy &amp; confidentiality</Link></li>
               </ul>
             </div>
@@ -47,14 +46,12 @@ export function Footer() {
           </div>
         </div>
         <div className="ftr__area">
-          <p className="label">Serving manufacturers across {site.region}</p>
+          <p className="label">Laser cutting for manufacturers across {site.region}</p>
           <p className="ftr__cities">{serviceArea.join(" · ")}</p>
         </div>
         <div className="ftr__base">
-          <div className="ftr__word" aria-hidden="true">
-            <Mark size={64} /> JP FEHR
-          </div>
-          <p className="mono muted">© {year} {site.legalName} · Southern Ontario, Canada</p>
+          <Logo tone="dark" size="lg" />
+          <p className="mono muted">© {year} {site.legalName}</p>
         </div>
       </div>
     </footer>

@@ -23,6 +23,8 @@ type Props = {
   setItems: React.Dispatch<React.SetStateAction<FileItem[]>>;
   title?: string;
   hint?: string;
+  onAdd?: (key: string, file: File) => void;
+  onRemove?: (key: string) => void;
 };
 
 function uploadLocal(file: File, kind: string, draftId: string, onProgress: (p: number) => void) {
@@ -43,7 +45,7 @@ function uploadLocal(file: File, kind: string, draftId: string, onProgress: (p: 
   });
 }
 
-export function FileDrop({ kind, draftId, mode, items, setItems, title = "Drop drawings and models here", hint }: Props) {
+export function FileDrop({ kind, draftId, mode, items, setItems, title = "Drop drawings and models here", hint, onAdd, onRemove }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [notice, setNotice] = useState("");
@@ -68,6 +70,7 @@ export function FileDrop({ kind, draftId, mode, items, setItems, title = "Drop d
       for (const file of take.slice(0, Math.max(room, 0))) {
         const key = `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 8)}`;
         setItems((list) => [...list, { key, name: file.name, size: file.size, status: "uploading", progress: 0 }]);
+        onAdd?.(key, file);
         const onProgress = (p: number) => patch(key, { progress: Math.round(p) });
         const job =
           mode === "blob"
@@ -84,7 +87,7 @@ export function FileDrop({ kind, draftId, mode, items, setItems, title = "Drop d
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items.length, kind, draftId, mode],
+    [items.length, kind, draftId, mode, onAdd],
   );
 
   return (
@@ -128,7 +131,7 @@ export function FileDrop({ kind, draftId, mode, items, setItems, title = "Drop d
                 {it.status === "done" && fmtBytes(it.size)}
                 {it.status === "error" && it.error}
               </span>
-              <button type="button" className="file__x" onClick={() => setItems((l) => l.filter((x) => x.key !== it.key))} aria-label={`Remove ${it.name}`}>
+              <button type="button" className="file__x" onClick={() => { setItems((l) => l.filter((x) => x.key !== it.key)); onRemove?.(it.key); }} aria-label={`Remove ${it.name}`}>
                 <Close size={12} />
               </button>
               <span className="file__bar" style={{ transform: `scaleX(${it.progress / 100})` }} />

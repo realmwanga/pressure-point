@@ -6,12 +6,10 @@ const s = (max: number) => z.string().trim().max(max);
 const opt = (max: number) => s(max).optional().default("");
 
 export const certificationOptions = [
-  "CWB W47.1 certified welding",
-  "ISO 9001 registered shop",
   "Material test reports (MTRs)",
-  "First article inspection report",
   "Certificate of conformance",
-  "PPAP",
+  "First article inspection",
+  "Canadian-made material",
 ] as const;
 
 export const shopCertOptions = [
@@ -49,24 +47,24 @@ export const partSchema = z.object({
   name: s(160).min(1, "Give the part a name or number"),
   quantity: z.coerce.number().int("Whole number").min(1, "At least 1").max(10_000_000),
   breaks: opt(120),
-  material: opt(160),
+  material: s(160).min(1, "Pick a material"),
+  thickness: s(80).min(1, "Pick a thickness"),
   finish: opt(160),
+  fileKey: opt(300), // pathname of the file this part is cut from
 });
 
 export const rfqSchema = z
   .object({
     ...base,
-    parts: z.array(partSchema).min(1).max(25),
-    processes: z.array(z.enum(slugs)).default([]),
-    description: opt(5000),
-    tolerance: z.enum(["standard", "per-drawing", "tight"]).default("per-drawing"),
-    toleranceNotes: opt(1000),
+    parts: z.array(partSchema).min(1).max(40),
+    notes: opt(5000),
     certifications: z.array(z.enum(certificationOptions)).default([]),
     certNotes: opt(500),
     requiredBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date").or(z.literal("")).default(""),
     dateFlexible: z.boolean().default(false),
-    delivery: opt(200),
-    nda: z.enum(["standard", "required"]).default("standard"),
+    deliveryMethod: z.enum(["delivery", "pickup"]).default("delivery"),
+    deliveryAddress: opt(300),
+    nda: z.boolean().default(false),
     name: s(120).min(2, "Your name"),
     company: s(160).min(1, "Company name"),
     email: z.email("Valid email please").max(200),
@@ -74,7 +72,8 @@ export const rfqSchema = z
     role: opt(120),
     referral: opt(200),
   })
-  .refine((v) => v.dateFlexible || v.requiredBy !== "", { path: ["requiredBy"], message: "Pick a date or tick flexible" });
+  .refine((v) => v.dateFlexible || v.requiredBy !== "", { path: ["requiredBy"], message: "Pick a date or tick flexible" })
+  .refine((v) => v.deliveryMethod === "pickup" || v.deliveryAddress.length > 3, { path: ["deliveryAddress"], message: "Where should we deliver?" });
 
 export type RfqInput = z.infer<typeof rfqSchema>;
 

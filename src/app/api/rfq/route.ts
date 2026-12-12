@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { refId } from "@/lib/ids";
-import { baseUrl, looksAutomated, rateLimited, resolveFiles } from "@/lib/intake";
-import { notifyRfq } from "@/lib/notify";
+import { looksAutomated, rateLimited, resolveFiles } from "@/lib/intake";
+import { baseUrl, createJob } from "@/lib/jobs";
+import { esc, layout, sendSafe, table, team } from "@/lib/mail";
+import { fmtMm } from "@/lib/dxf";
 import { rfqSchema } from "@/lib/schemas";
-import { saveRfq } from "@/lib/store";
 import { site } from "@/lib/site";
 
 export async function POST(request: Request) {
@@ -14,26 +14,64 @@ export async function POST(request: Request) {
   const parsed = rfqSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return NextResponse.json({ error: "Please check the highlighted fields.", fields: z.flattenError(parsed.error).fieldErrors }, { status: 422 });
-  const rfq = parsed.data;
+  const r = parsed.data;
+  if (looksAutomated(r.hp, r.startedAt)) return NextResponse.json({ ref: "PP-0000", token: "" });
 
-  const ref = refId("RFQ");
-  if (looksAutomated(rfq.hp, rfq.startedAt)) return NextResponse.json({ ref }); // silently drop
-
-  let links;
+  let files;
   try {
-    links = await resolveFiles(request, "rfq", rfq.draftId, rfq.files);
+    files = await resolveFiles("rfq", r.draftId, r.files);
   } catch (e) {
     console.error("[rfq] file check failed", e);
     return NextResponse.json({ error: "One of the files didn't finish uploading. Please remove it and try again." }, { status: 400 });
   }
 
-  // Store and notify independently: either one succeeding means the RFQ is not lost.
-  const [stored, notified] = await Promise.allSettled([saveRfq(ref, rfq, links), notifyRfq(ref, rfq, links, process.env.TRACKER_URL)]);
-  if (stored.status === "rejected") console.error(`[rfq ${ref}] store failed`, stored.reason);
-  if (notified.status === "rejected") console.error(`[rfq ${ref}] notify failed`, notified.reason);
-  if (stored.status === "rejected" && notified.status === "rejected")
+  let job;
+  try {
+    job = await createJob({
+      ...r,
+      parts: r.parts.map((p) => ({ ...p, fileKey: files.some((f) => f.key === p.fileKey) ? p.fileKey : undefined })),
+      files,
+    });
+  } catch (e) {
+    console.error("[rfq] could not save", e);
     return NextResponse.json({ error: `We couldn't save your RFQ. Please email it to ${site.email}.` }, { status: 500 });
+  }
 
-  console.info(`[rfq ${ref}] received from ${baseUrl(request)}`, { stored: stored.status, notified: notified.status });
-  return NextResponse.json({ ref });
+  const origin = await baseUrl();
+  const partsText = r.parts
+    .map((p, i) => {
+      const f = files.find((x) => x.key === p.fileKey);
+      const dims = f?.dxf ? ` · ${fmtMm(f.dxf.width)} × ${fmtMm(f.dxf.height)}` : "";
+      return `${i + 1}. ${p.name} — ${p.quantity} pcs · ${p.material} · ${p.thickness}${dims}`;
+    })
+    .join("\n");
+  const due = r.requiredBy ? `${r.requiredBy}${r.dateFlexible ? " (flexible)" : ""}` : "Flexible";
+
+  await Promise.all([
+    sendSafe({
+      to: team(),
+      replyTo: r.email,
+      subject: `New RFQ ${job.ref} · ${r.company} · ${r.parts.length} part${r.parts.length > 1 ? "s" : ""}`,
+      html: layout({
+        heading: `New RFQ ${esc(job.ref)}`,
+        intro: `${esc(r.company)} · ${esc(r.name)} · due ${esc(due)}${r.nda ? ` · <strong style="color:#b42318">NDA requested</strong>` : ""}`,
+        body: table([["Parts", esc(partsText)], ["Files", esc(files.map((f) => f.name).join("\n"))], ["Notes", esc(r.notes)]]),
+        cta: { href: `${origin}/ops/jobs/${job.jobId}`, label: "Open in Ops" },
+      }),
+      text: `New RFQ ${job.ref} from ${r.company}\n${partsText}\n${origin}/ops/jobs/${job.jobId}`,
+    }),
+    sendSafe({
+      to: [r.email],
+      subject: `We have your RFQ (${job.ref})`,
+      html: layout({
+        heading: "Thanks, we have your RFQ.",
+        intro: `Hi ${esc(r.name.split(" ")[0])}, request <strong>${esc(job.ref)}</strong> is in. We'll check your files, get it priced by the right shop and send you one firm quote, usually within ${esc(site.quoteTurnaround)}.${r.nda ? " You asked for an NDA, so we'll send that first." : ""}`,
+        body: table([["Reference", esc(job.ref)], ["Parts", esc(partsText)], ["Needed", esc(due)]]),
+        cta: { href: `${origin}/t/${job.token}`, label: "Track this request" },
+      }),
+      text: `We have your RFQ ${job.ref}. Track it: ${origin}/t/${job.token}`,
+    }),
+  ]);
+
+  return NextResponse.json({ ref: job.ref, token: job.token });
 }

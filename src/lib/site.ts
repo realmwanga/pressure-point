@@ -4,19 +4,20 @@
  * are hidden on the site rather than shown as placeholders.
  */
 export const site = {
-  name: "JP Fehr",
-  legalName: "JP Fehr", // TODO: registered business name once incorporated
-  // TODO: replace with the real domain once purchased.
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://jpfehr.ca",
-  email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "quotes@jpfehr.ca",
+  name: "Pressure Point Procurement",
+  shortName: "Pressure Point",
+  legalName: "Pressure Point Procurement", // TODO: registered business name once incorporated
+  // Domain not chosen yet: set NEXT_PUBLIC_SITE_URL / NEXT_PUBLIC_CONTACT_EMAIL in the environment.
+  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://pressurepoint.ca").replace(/\/$/, ""),
+  email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "quotes@pressurepoint.ca",
   phone: (process.env.NEXT_PUBLIC_CONTACT_PHONE ?? null) as string | null, // e.g. "+1 519 555 0100"
   region: "Southern Ontario",
   // City / mailing address is optional. Leave null until there is a real one.
   locality: (process.env.NEXT_PUBLIC_LOCALITY ?? null) as string | null,
   quoteTurnaround: "2 business days", // the target, shown on the site; change if it isn't realistic
-  tagline: "Custom parts and fabrication, sourced from Southern Ontario shops.",
+  tagline: "Laser-cut parts from Southern Ontario shops, quoted and managed for you.",
   description:
-    "JP Fehr sources CNC machining, laser cutting, forming, welding, fabrication, painting, wood products and complete equipment builds from vetted shops across Southern Ontario. One quote, one PO, one accountable contact.",
+    "Pressure Point Procurement sources laser-cut steel, stainless and aluminum parts from vetted shops across Southern Ontario. Upload a DXF, get one firm quote, and track your order from cut to delivery.",
 };
 
 export const serviceArea = [
@@ -41,12 +42,11 @@ export const serviceArea = [
 ];
 
 export const fileTypes = [
-  { ext: "STEP", note: ".step / .stp" },
-  { ext: "IGES", note: ".iges / .igs" },
-  { ext: "SLDPRT", note: "SolidWorks part / assy" },
-  { ext: "DXF", note: "Flat patterns" },
+  { ext: "DXF", note: "flat patterns, 1:1" },
   { ext: "DWG", note: "AutoCAD" },
-  { ext: "PDF", note: "Drawings" },
+  { ext: "STEP", note: ".step / .stp" },
+  { ext: "SLDPRT", note: "SolidWorks" },
+  { ext: "PDF", note: "drawings" },
 ];
 
 /** Extensions accepted by the uploader (lower case, no dot). */

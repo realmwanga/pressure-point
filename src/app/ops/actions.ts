@@ -1,0 +1,159 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { checkLogin, endSession, requireOps, startSession } from "@/lib/auth";
+import {
+  awardShop, declineShopRequest, getJob, logEvent, markOrderedManually, recordShopQuote, requestShopQuotes,
+  saveQuote, savePricing, sendQuote, setStatus, upsertShop, withdrawShopRequest, type QuoteDraft,
+} from "@/lib/jobs";
+import { getDb, schema as t } from "@/db";
+import { eq } from "drizzle-orm";
+import { toCents } from "@/lib/money";
+import type { JobStatus } from "@/db/schema";
+
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+const actor = (u: string) => `ops:${u}`;
+
+/* ---------- session ---------- */
+
+export async function loginAction(_: unknown, fd: FormData) {
+  const email = str(fd, "email"), password = str(fd, "password");
+  if (!checkLogin(email, password)) return { error: "That email and password don't match." };
+  await startSession(email);
+  redirect(str(fd, "next").startsWith("/ops") ? str(fd, "next") : "/ops");
+}
+
+export async function logoutAction() {
+  await endSession();
+  redirect("/ops/login");
+}
+
+/* ---------- shop quoting ---------- */
+
+export async function requestQuotesAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  const shopIds = fd.getAll("shop").map(String).filter(Boolean);
+  if (!shopIds.length) return;
+  await requestShopQuotes(jobId, shopIds, str(fd, "message"), str(fd, "respondBy"), actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function enterShopQuoteAction(jobId: string, requestId: string, fd: FormData) {
+  const u = await requireOps();
+  const full = await getJob(jobId);
+  if (!full || !full.requests.some((r) => r.r.id === requestId)) throw new Error("Not found");
+  const lines = full.parts.map((p) => ({ partId: p.id, unitCents: toCents(str(fd, `unit_${p.id}`)) })).filter((l) => Number.isFinite(l.unitCents));
+  if (!lines.length) return;
+  await recordShopQuote(requestId, { lines, extraCents: toCents(str(fd, "extra") || "0") || 0, leadDays: Number(str(fd, "lead")) || 0, notes: str(fd, "notes") }, actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function shopRequestAction(jobId: string, requestId: string, fd: FormData) {
+  const u = await requireOps();
+  const op = str(fd, "op");
+  if (op === "decline") await declineShopRequest(requestId, str(fd, "reason"), actor(u));
+  if (op === "withdraw") await withdrawShopRequest(requestId, actor(u));
+  if (op === "award") await awardShop(jobId, requestId, actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+/* ---------- customer quote ---------- */
+
+const draftSchema = z.object({
+  shopRequestId: z.string().nullable(),
+  markupPct: z.number().min(0).max(500),
+  lines: z.array(z.object({
+    partId: z.string().nullable(), label: z.string().max(200), qty: z.number().int().min(1),
+    unitCostCents: z.number().int().min(0), overrideUnitCents: z.number().int().min(0).nullable(),
+  })).min(1),
+  extraCostCents: z.number().int().min(0),
+  deliveryCostCents: z.number().int().min(0),
+  deliveryCents: z.number().int().min(0),
+  leadDays: z.number().int().min(0).nullable(),
+  validDays: z.number().int().min(1).max(90),
+  note: z.string().max(2000),
+});
+
+export async function saveQuoteAction(jobId: string, draft: QuoteDraft, send: boolean) {
+  const u = await requireOps();
+  const d = draftSchema.parse(draft);
+  await saveQuote(jobId, d, actor(u), send);
+  revalidatePath(`/ops/jobs/${jobId}`);
+  return { ok: true };
+}
+
+export async function resendQuoteAction(jobId: string, quoteId: string) {
+  const u = await requireOps();
+  await sendQuote(quoteId, actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+/* ---------- order & production ---------- */
+
+export async function recordOrderAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  await markOrderedManually(jobId, str(fd, "quoteId"), str(fd, "po"), actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+const STATUSES: JobStatus[] = ["new", "quoting", "quoted", "ordered", "in_production", "ready", "shipped", "delivered", "lost", "cancelled"];
+
+export async function statusAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  const status = str(fd, "status") as JobStatus;
+  if (!STATUSES.includes(status)) throw new Error("Bad status");
+  await setStatus(jobId, status, actor(u), {
+    carrier: str(fd, "carrier"), trackingNumber: str(fd, "trackingNumber"), trackingUrl: str(fd, "trackingUrl"),
+    eta: str(fd, "eta"), note: str(fd, "note"), reason: str(fd, "reason"), notify: fd.get("notify") === "on",
+  });
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function noteAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  const msg = str(fd, "message");
+  if (!msg) return;
+  await logEvent(jobId, actor(u), "note", msg, fd.get("customer") === "on");
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function internalNotesAction(jobId: string, fd: FormData) {
+  await requireOps();
+  const db = await getDb();
+  await db.update(t.jobs).set({ internalNotes: str(fd, "internalNotes") || null }).where(eq(t.jobs.id, jobId));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+/* ---------- shops ---------- */
+
+export async function saveShopAction(id: string | null, fd: FormData) {
+  await requireOps();
+  const list = (k: string) => str(fd, k).split(",").map((s) => s.trim()).filter(Boolean);
+  const v = {
+    name: str(fd, "name"), contactName: str(fd, "contactName"), email: str(fd, "email").toLowerCase(),
+    phone: str(fd, "phone") || null, city: str(fd, "city") || null, website: str(fd, "website") || null,
+    equipment: str(fd, "equipment") || null, materials: list("materials"), envelope: str(fd, "envelope") || null,
+    certifications: list("certifications"), capacity: str(fd, "capacity") || null, leadTime: str(fd, "leadTime") || null,
+    internalNotes: str(fd, "internalNotes") || null, rating: str(fd, "rating") || null,
+    status: (["applied", "approved", "paused"].includes(str(fd, "status")) ? str(fd, "status") : "applied") as "applied" | "approved" | "paused",
+    processes: fd.getAll("processes").map(String),
+  };
+  if (!v.name || !v.contactName || !v.email) throw new Error("Name, contact and email are required");
+  const sid = await upsertShop(v, id ?? undefined);
+  revalidatePath("/ops/shops");
+  redirect(`/ops/shops/${sid}`);
+}
+
+/* ---------- settings ---------- */
+
+export async function savePricingAction(fd: FormData) {
+  await requireOps();
+  const n = (k: string) => Number(str(fd, k));
+  await savePricing({
+    markupPct: n("markupPct"), minMarginCents: toCents(str(fd, "minMargin")), minOrderCents: toCents(str(fd, "minOrder")),
+    priceStepCents: toCents(str(fd, "priceStep")), taxPct: n("taxPct"), quoteValidDays: n("quoteValidDays"),
+    bufferDays: n("bufferDays"), defaultDeliveryCents: toCents(str(fd, "defaultDelivery")),
+  });
+  revalidatePath("/ops/settings");
+}

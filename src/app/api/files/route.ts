@@ -10,7 +10,9 @@ export async function GET(request: Request) {
   const s = url.searchParams.get("s") ?? "";
   if (!p || !s || p.includes("..") || !verify(p, s)) return new Response("Not found", { status: 404 });
 
-  const filename = p.split("/").pop()!.replace(/"/g, "");
+  // Optional display name (used on shop pages so the customer's own file names don't leak). Not part of the signature.
+  const n = (url.searchParams.get("n") ?? "").replace(/[^\w.-]/g, "").slice(0, 80);
+  const filename = n || p.split("/").pop()!.replace(/"/g, "");
   const headers = {
     "Content-Disposition": `attachment; filename="${filename}"`,
     "Cache-Control": "private, no-store",

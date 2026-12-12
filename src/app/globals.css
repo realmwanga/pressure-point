@@ -1,5 +1,5 @@
 /* ============================================================
-   JP Fehr — design tokens
+   Pressure Point — design tokens
    Visual language: engineering drawing sheet. Paper, ink, a single
    torch-orange accent, condensed grotesk headings, mono annotations.
    ============================================================ */
@@ -7,24 +7,31 @@
   --paper: #f1efe9;
   --paper-2: #e8e5dc;
   --paper-3: #dcd8cc;
-  --ink: #131518;
-  --ink-2: #2b2f35;
-  --ink-3: #5d636b;
-  --ink-4: #8a8f96;
-  --rule: #131518;
-  --rule-soft: rgba(19, 21, 24, 0.16);
-  --rule-faint: rgba(19, 21, 24, 0.07);
-  --accent: #e2521d;
-  --accent-ink: #b63b0e;
-  --steel: #16191d;
-  --steel-2: #1f2328;
-  --steel-3: #2c3138;
-  --steel-text: #c9ccd0;
-  --steel-mute: #8b9097;
+  --ink: #0f1a23;
+  --ink-2: #26323c;
+  --ink-3: #59646e;
+  --ink-4: #89929a;
+  --navy: #02192b;
+  --rule: #0f1a23;
+  --rule-soft: rgba(15, 26, 35, 0.16);
+  --rule-faint: rgba(15, 26, 35, 0.07);
+  /* brand orange from the logo; text-safe variants for small and large type on paper */
+  --accent: #f17513;
+  --accent-ink: #d4600c;
+  --accent-text: #c25a0c;
+  --accent-strong: #dc620d;
+  --cream: #ffedd6;
+  --steel: #0b1620;
+  --steel-2: #122230;
+  --steel-3: #1d2f3e;
+  --steel-text: #c3cad0;
+  --steel-mute: #8796a2;
   --ok: #2f7d4f;
+  --warn: #a15c00;
   --err: #b42318;
 
   --font-sans: "Archivo Variable", "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-brand: "Lexend", "Archivo Variable", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   --gutter: clamp(16px, 4vw, 48px);
@@ -65,7 +72,7 @@ body {
 img, svg { display: block; max-width: 100%; }
 a { color: inherit; }
 button, input, select, textarea { font: inherit; color: inherit; }
-::selection { background: var(--accent); color: #fff; }
+::selection { background: var(--accent); color: var(--ink); }
 
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -94,6 +101,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .dark {
   background: var(--steel);
   color: var(--steel-text);
+  --accent-text: var(--accent);
+  --accent-strong: var(--accent);
   --rule: #e9e7e1;
   --rule-soft: rgba(233, 231, 225, 0.16);
   --rule-faint: rgba(233, 231, 225, 0.06);
@@ -124,7 +133,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .prose p { margin: 0 0 1em; max-width: 38em; text-wrap: pretty; }
 .prose p:last-child { margin-bottom: 0; }
 .muted { color: var(--ink-3); }
-.accent { color: var(--accent); }
+.accent { color: var(--accent-strong); }
 
 .mono,
 .label {
@@ -136,7 +145,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .label { color: var(--ink-3); display: inline-flex; align-items: center; gap: 10px; }
 .label--rule::before { content: ""; width: 28px; height: 1px; background: currentColor; display: inline-block; }
-.label b { color: var(--accent); font-weight: 500; }
+.label b { color: var(--accent-text); font-weight: 500; }
 
 /* ---------- buttons ---------- */
 .btn {
@@ -150,10 +159,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .btn svg { transition: transform 0.25s var(--ease); }
 .btn:hover svg { transform: translateX(4px); }
-.btn--accent { --b: var(--accent); color: #fff; }
-.btn--accent:hover { --b: var(--accent-ink); }
+.btn--accent { --b: var(--accent); color: var(--ink); }
+.btn--accent:hover { --b: #ff8a2e; }
 .btn--ghost { background: transparent; color: var(--ink); }
 .btn--ghost:hover { background: var(--ink); color: var(--paper); }
+.dark .btn--accent { color: var(--steel); }
 .dark .btn--ghost { color: #f1efe9; border-color: rgba(241,239,233,.5); }
 .dark .btn--ghost:hover { background: #f1efe9; color: var(--steel); }
 .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
@@ -164,7 +174,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   text-decoration: none; display: inline-flex; align-items: center; gap: 10px;
   border-bottom: 1px solid currentColor; padding-bottom: 3px;
 }
-.link-arrow:hover { color: var(--accent); }
+.link-arrow:hover { color: var(--accent-text); }
 
 /* ---------- drawing-sheet details ---------- */
 .grid-paper {
@@ -196,7 +206,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   display: block;
   font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3);
 }
-.field .req { color: var(--accent); }
+.field .req { color: var(--accent-text); }
 .input, .select, .textarea {
   width: 100%; min-height: 48px; padding: 12px 14px;
   background: #fbfaf7; border: 1px solid var(--rule-soft); border-bottom: 1.5px solid var(--ink);
@@ -209,7 +219,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background-repeat: no-repeat; background-position: right 14px center; padding-right: 38px;
 }
 .input:hover, .select:hover, .textarea:hover { background-color: #fff; }
-.input:focus, .select:focus, .textarea:focus { outline: none; background-color: #fff; border-color: var(--accent); border-bottom-color: var(--accent); box-shadow: 0 0 0 3px rgba(226, 82, 29, 0.14); }
+.input:focus, .select:focus, .textarea:focus { outline: none; background-color: #fff; border-color: var(--accent); border-bottom-color: var(--accent); box-shadow: 0 0 0 3px rgba(241, 117, 19, 0.18); }
 .input[aria-invalid="true"], .select[aria-invalid="true"], .textarea[aria-invalid="true"] { border-color: var(--err); border-bottom-color: var(--err); }
 .field-err { color: var(--err); font-size: 13.5px; }
 .hint { font-size: 13.5px; color: var(--ink-3); }

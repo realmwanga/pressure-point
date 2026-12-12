@@ -1,74 +1,102 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { capabilities } from "@/lib/capabilities";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { DxfInfo } from "@/db/schema";
+import { analyzeDxf, fmtMm } from "@/lib/dxf";
 import { certificationOptions } from "@/lib/schemas";
 import { site } from "@/lib/site";
+import { FINISHES, MATERIALS, THICKNESSES } from "@/lib/status";
 import { FileDrop, type FileItem } from "./FileDrop";
-import { Arrow, Plus, Close, Check } from "./Icons";
+import { Arrow, Check, Close, Plus } from "./Icons";
+import { PartPreview } from "./PartPreview";
 
-type Part = { name: string; quantity: string; breaks: string; material: string; finish: string };
-const emptyPart = (): Part => ({ name: "", quantity: "", breaks: "", material: "", finish: "" });
+type Part = { uid: string; name: string; quantity: string; breaks: string; material: string; thickness: string; finish: string; fileKey: string };
 type Errors = Record<string, string | undefined>;
+type Geo = { status: "reading" | "ok" | "error"; info?: DxfInfo; error?: string };
+
+let uidN = 0;
+const uid = () => `p${++uidN}`;
+const emptyPart = (over: Partial<Part> = {}): Part => ({ uid: uid(), name: "", quantity: "", breaks: "", material: "", thickness: "", finish: FINISHES[0], fileKey: "", ...over });
+const stem = (n: string) => n.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
 
 const steps = [
   ["files", "Files"],
-  ["parts", "Parts & quantities"],
-  ["reqs", "Requirements"],
+  ["parts", "Parts"],
   ["timing", "Timing & delivery"],
-  ["conf", "Confidentiality"],
+  ["extras", "Paperwork & NDA"],
   ["contact", "Contact"],
 ] as const;
 
-export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; initialProcess?: string }) {
+export function RfqForm({ mode }: { mode: "blob" | "local" }) {
   const [draftId] = useState(() => crypto.randomUUID());
   const [startedAt, setStartedAt] = useState(0);
   useEffect(() => setStartedAt(Date.now()), []);
 
   const [files, setFiles] = useState<FileItem[]>([]);
-  const [parts, setParts] = useState<Part[]>([emptyPart()]);
-  const [processes, setProcesses] = useState<string[]>(initialProcess ? [initialProcess] : []);
-  const [f, setF] = useState({
-    description: "",
-    tolerance: "per-drawing",
-    toleranceNotes: "",
-    certNotes: "",
-    requiredBy: "",
-    dateFlexible: false,
-    delivery: "",
-    nda: "standard",
-    name: "",
-    company: "",
-    email: "",
-    phone: "",
-    role: "",
-    referral: "",
-    hp: "",
-  });
+  const [geo, setGeo] = useState<Record<string, Geo>>({});
+  const [parts, setParts] = useState<Part[]>([]);
   const [certs, setCerts] = useState<string[]>([]);
+  const [f, setF] = useState({
+    notes: "", certNotes: "", requiredBy: "", dateFlexible: false, deliveryMethod: "delivery", deliveryAddress: "",
+    nda: false, name: "", company: "", email: "", phone: "", role: "", referral: "", hp: "",
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
   const [formError, setFormError] = useState("");
-  const [ref, setRef] = useState("");
+  const [result, setResult] = useState<{ ref: string; token: string } | null>(null);
 
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setF((v) => ({ ...v, [k]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value }));
-  const toggle = (list: string[], setList: (v: string[]) => void, v: string) =>
-    setList(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const setPart = (i: number, k: keyof Part, v: string) =>
-    setParts((ps) => ps.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
+  const setPart = (id: string, k: keyof Part, v: string) => setParts((ps) => ps.map((p) => (p.uid === id ? { ...p, [k]: v } : p)));
+
+  // A DXF dropped on the form becomes a part line, drawn back to the buyer with its geometry.
+  const onAdd = useCallback((key: string, file: File) => {
+    if (!/\.dxf$/i.test(file.name)) return;
+    setGeo((g) => ({ ...g, [key]: { status: "reading" } }));
+    setParts((ps) => {
+      const blank = ps.length === 1 && !ps[0].name && !ps[0].fileKey ? [] : ps;
+      const last = blank[blank.length - 1];
+      return [...blank, emptyPart({ name: stem(file.name), fileKey: key, material: last?.material ?? "", thickness: last?.thickness ?? "" })];
+    });
+    file.text()
+      .then((txt) => setGeo((g) => ({ ...g, [key]: { status: "ok", info: analyzeDxf(txt) } })))
+      .catch((e: Error) => setGeo((g) => ({ ...g, [key]: { status: "error", error: e.message } })));
+  }, []);
+  const onRemove = useCallback((key: string) => {
+    setParts((ps) => ps.filter((p) => p.fileKey !== key));
+    setGeo((g) => { const n = { ...g }; delete n[key]; return n; });
+  }, []);
+
+  useEffect(() => {
+    if (parts.length === 0) setParts([emptyPart()]);
+  }, [parts.length]);
 
   const uploading = files.some((x) => x.status === "uploading");
   const ready = files.filter((x) => x.status === "done");
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const totals = useMemo(() => {
+    let qty = 0, cut = 0;
+    for (const p of parts) {
+      const q = Number(p.quantity) || 0;
+      qty += q;
+      const g = geo[p.fileKey]?.info;
+      if (g) cut += g.cutLength * q;
+    }
+    return { qty, cut };
+  }, [parts, geo]);
+
+  const applyAll = (k: "material" | "thickness", v: string) => setParts((ps) => ps.map((p) => ({ ...p, [k]: v })));
 
   function validate(): Errors {
     const e: Errors = {};
     parts.forEach((p, i) => {
       if (!p.name.trim()) e[`part.${i}.name`] = "Name or part number";
       if (!/^\d+$/.test(p.quantity) || +p.quantity < 1) e[`part.${i}.quantity`] = "Whole number";
+      if (!p.material) e[`part.${i}.material`] = "Pick a material";
+      if (!p.thickness) e[`part.${i}.thickness`] = "Pick a thickness";
     });
     if (!f.requiredBy && !f.dateFlexible) e.requiredBy = "Pick a date or tick flexible";
+    if (f.deliveryMethod === "delivery" && f.deliveryAddress.trim().length < 4) e.deliveryAddress = "Where should we deliver?";
     if (f.name.trim().length < 2) e.name = "Your name";
     if (!f.company.trim()) e.company = "Company name";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) e.email = "Valid email please";
@@ -82,14 +110,14 @@ export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; init
     setErrors(e);
     if (Object.keys(e).length) {
       setFormError("A few fields need attention.");
-      const first = Object.keys(e)[0].replace(/\./g, "-");
-      document.getElementById(`f-${first}`)?.focus();
+      document.getElementById(`f-${Object.keys(e)[0].replace(/\./g, "-")}`)?.focus();
       return;
     }
     if (uploading) return setFormError("Hang on, files are still uploading.");
-    if (files.some((x) => x.status === "error")) return setFormError("Remove the files that failed to upload, or try adding them again.");
+    if (files.some((x) => x.status === "error")) return setFormError("Remove the files that failed to upload, or add them again.");
 
     setState("sending");
+    const pathOf = (key: string) => files.find((x) => x.key === key)?.pathname ?? "";
     try {
       const res = await fetch("/api/rfq", {
         method: "POST",
@@ -98,9 +126,8 @@ export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; init
           ...f,
           draftId,
           startedAt,
-          processes,
           certifications: certs,
-          parts: parts.map((p) => ({ ...p, quantity: Number(p.quantity) })),
+          parts: parts.map((p) => ({ name: p.name, quantity: Number(p.quantity), breaks: p.breaks, material: p.material, thickness: p.thickness, finish: p.finish, fileKey: pathOf(p.fileKey) })),
           files: ready.map((x) => ({ name: x.name, pathname: x.pathname, size: x.size })),
         }),
       });
@@ -111,7 +138,7 @@ export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; init
         setErrors(fe);
         throw new Error(body.error || "Something went wrong.");
       }
-      setRef(body.ref);
+      setResult(body);
       setState("done");
       requestAnimationFrame(() => document.querySelector(".rfq-done")?.scrollIntoView({ behavior: "smooth", block: "center" }));
     } catch (err) {
@@ -120,32 +147,30 @@ export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; init
     }
   }
 
-  if (state === "done") {
+  if (state === "done" && result) {
     return (
       <div className="rfq-done reg-marks">
-        <p className="label"><span className="ok-dot"><Check size={12} /></span> RFQ received</p>
-        <p className="rfq-done__ref">{ref}</p>
+        <p className="label"><span className="ok-dot"><Check size={12} /></span> Request received</p>
+        <p className="rfq-done__ref">{result.ref}</p>
         <h2 className="h2">Thanks{f.name ? `, ${f.name.split(" ")[0]}` : ""}. It&rsquo;s with us.</h2>
         <p className="lead">
-          A confirmation is on its way to <strong>{f.email}</strong>. We&rsquo;ll review the package, match it with the right shop
-          and come back with a quote, usually within {site.quoteTurnaround}.
-          {f.nda === "required" && " We'll send the NDA first, as you asked."}
+          A confirmation is on its way to <strong>{f.email}</strong>. We&rsquo;ll get your parts priced by the right shop and send one firm
+          quote, usually within {site.quoteTurnaround}.{f.nda && " We'll send the NDA first, as you asked."}
         </p>
         <ol className="rfq-next">
-          <li><span>20</span> We review your files and match the work</li>
-          <li><span>30</span> You get one quote covering every process</li>
-          <li><span>40</span> Reply to the confirmation email to add files or make changes</li>
+          <li><span>20</span> We check your files and match the job to a shop</li>
+          <li><span>30</span> You review and accept the quote online</li>
+          <li><span>40</span> Follow every step on your tracking page</li>
         </ol>
         <div className="btn-row" style={{ marginTop: 32 }}>
-          <Link href="/" className="btn btn--ghost">Back to home</Link>
-          <button className="btn" onClick={() => location.reload()}>Submit another RFQ</button>
+          {result.token && <Link href={`/t/${result.token}`} className="btn btn--accent">Track this request <Arrow /></Link>}
+          <button className="btn btn--ghost" onClick={() => location.reload()}>Send another</button>
         </div>
       </div>
     );
   }
 
-  const err = (k: string) =>
-    errors[k] ? <span className="field-err" id={`e-${k.replace(/\./g, "-")}`}>{errors[k]}</span> : null;
+  const err = (k: string) => (errors[k] ? <span className="field-err" id={`e-${k.replace(/\./g, "-")}`}>{errors[k]}</span> : null);
   const inv = (k: string) => (errors[k] ? { "aria-invalid": true as const, "aria-describedby": `e-${k.replace(/\./g, "-")}` } : {});
 
   return (
@@ -153,14 +178,15 @@ export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; init
       <aside className="rfq__side">
         <div className="tblock">
           <div className="tblock__row tblock__row--head">
-            <span>Request for quote</span>
-            <span className="accent">JP FEHR</span>
+            <span>Laser RFQ</span>
+            <span className="accent">PRESSURE POINT</span>
           </div>
           <div className="tblock__grid">
             <div><span>Date</span><b>{today}</b></div>
-            <div><span>Line items</span><b>{parts.length}</b></div>
+            <div><span>Parts</span><b>{parts.filter((p) => p.name).length}</b></div>
+            <div><span>Total pcs</span><b>{totals.qty.toLocaleString()}</b></div>
             <div><span>Files</span><b>{ready.length}{uploading ? " +" : ""}</b></div>
-            <div><span>NDA</span><b>{f.nda === "required" ? "Required" : "Standard"}</b></div>
+            <div className="tblock__wide"><span>Total cut length</span><b>{totals.cut ? fmtMm(totals.cut) : "—"}</b></div>
           </div>
           <nav className="tblock__nav" aria-label="Form sections">
             {steps.map(([id, label], i) => (
@@ -169,7 +195,7 @@ export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; init
           </nav>
         </div>
         <p className="hint" style={{ marginTop: 16 }}>
-          Prefer email? Send drawings to <a href={`mailto:${site.email}`}>{site.email}</a>.
+          Prefer email? Send files to <a href={`mailto:${site.email}`}>{site.email}</a>.
         </p>
       </aside>
 
@@ -178,120 +204,94 @@ export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; init
 
         <fieldset className="fs" id="s-files">
           <legend><span>01</span> Files</legend>
-          <p className="fs__intro">A 3D model plus a PDF drawing gets the most accurate quote. DXF alone is fine for flat laser-cut parts.</p>
-          {f.nda === "required" && <p className="note" style={{ marginBottom: 16 }}>NDA selected: files are optional. We&rsquo;ll send the NDA before asking for drawings.</p>}
-          <FileDrop kind="rfq" draftId={draftId} mode={mode} items={files} setItems={setFiles} />
+          <p className="fs__intro">Drop one DXF per part. We&rsquo;ll read each one and add it to your parts list with its size and cut length. DWG, STEP, SolidWorks and PDF drawings are welcome too.</p>
+          <FileDrop kind="rfq" draftId={draftId} mode={mode} items={files} setItems={setFiles} onAdd={onAdd} onRemove={onRemove}
+            title="Drop your DXF files here" hint="DXF · DWG · STEP · SLDPRT · PDF · ZIP" />
         </fieldset>
 
         <fieldset className="fs" id="s-parts">
-          <legend><span>02</span> Parts &amp; quantities</legend>
-          <p className="fs__intro">One line per part. Add quantity breaks if you want pricing at more than one volume.</p>
+          <legend><span>02</span> Parts</legend>
+          <p className="fs__intro">Material, thickness and quantity for each part. Add &ldquo;also quote at&rdquo; for volume pricing.</p>
           <div className="parts">
-            {parts.map((p, i) => (
-              <div className="part" key={i}>
-                <div className="part__head">
-                  <span className="mono">Item {String(i + 1).padStart(2, "0")}</span>
-                  {parts.length > 1 && (
-                    <button type="button" className="part__x" onClick={() => setParts((ps) => ps.filter((_, j) => j !== i))}>
-                      <Close size={11} /> Remove
-                    </button>
+            {parts.map((p, i) => {
+              const g = p.fileKey ? geo[p.fileKey] : undefined;
+              return (
+                <div className={`part${g?.info ? " part--geo" : ""}`} key={p.uid}>
+                  {g && (
+                    <div className="part__geo">
+                      {g.status === "reading" && <div className="part__reading mono">Reading DXF…</div>}
+                      {g.status === "error" && <div className="part__geoerr">We couldn&rsquo;t read this DXF ({g.error}). That&rsquo;s fine, we&rsquo;ll open it by hand.</div>}
+                      {g.info && <PartPreview dxf={g.info} compact />}
+                    </div>
                   )}
+                  <div className="part__body">
+                    <div className="part__head">
+                      <span className="mono">Part {String(i + 1).padStart(2, "0")}{p.fileKey ? ` · ${files.find((x) => x.key === p.fileKey)?.name ?? ""}` : ""}</span>
+                      {parts.length > 1 && (
+                        <button type="button" className="part__x" onClick={() => setParts((ps) => ps.filter((x) => x.uid !== p.uid))}>
+                          <Close size={11} /> Remove
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid g-part">
+                      <label className="field span-2">
+                        <span>Part name / number <span className="req">*</span></span>
+                        <input id={`f-part-${i}-name`} className="input" value={p.name} onChange={(e) => setPart(p.uid, "name", e.target.value)} placeholder="e.g. BRKT-104 mounting bracket" {...inv(`part.${i}.name`)} />
+                        {err(`part.${i}.name`)}
+                      </label>
+                      <label className="field">
+                        <span>Quantity <span className="req">*</span></span>
+                        <input id={`f-part-${i}-quantity`} className="input" inputMode="numeric" value={p.quantity} onChange={(e) => setPart(p.uid, "quantity", e.target.value.replace(/[^\d]/g, ""))} placeholder="e.g. 250" {...inv(`part.${i}.quantity`)} />
+                        {err(`part.${i}.quantity`)}
+                      </label>
+                      <label className="field">
+                        <span>Also quote at</span>
+                        <input className="input" value={p.breaks} onChange={(e) => setPart(p.uid, "breaks", e.target.value)} placeholder="e.g. 500, 1000" />
+                      </label>
+                      <label className="field span-2">
+                        <span>Material <span className="req">*</span></span>
+                        <select id={`f-part-${i}-material`} className="select" value={p.material} onChange={(e) => setPart(p.uid, "material", e.target.value)} {...inv(`part.${i}.material`)}>
+                          <option value="">Select material</option>
+                          {MATERIALS.map((m) => <option key={m}>{m}</option>)}
+                        </select>
+                        {err(`part.${i}.material`)}
+                        {parts.length > 1 && p.material && <button type="button" className="mini-link" onClick={() => applyAll("material", p.material)}>Use for all parts</button>}
+                      </label>
+                      <label className="field">
+                        <span>Thickness <span className="req">*</span></span>
+                        <select id={`f-part-${i}-thickness`} className="select" value={p.thickness} onChange={(e) => setPart(p.uid, "thickness", e.target.value)} {...inv(`part.${i}.thickness`)}>
+                          <option value="">Select</option>
+                          {THICKNESSES.map((m) => <option key={m}>{m}</option>)}
+                        </select>
+                        {err(`part.${i}.thickness`)}
+                        {parts.length > 1 && p.thickness && <button type="button" className="mini-link" onClick={() => applyAll("thickness", p.thickness)}>Use for all</button>}
+                      </label>
+                      <label className="field">
+                        <span>Edge finish</span>
+                        <select className="select" value={p.finish} onChange={(e) => setPart(p.uid, "finish", e.target.value)}>
+                          {FINISHES.map((m) => <option key={m}>{m}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                  </div>
                 </div>
-                <div className="grid g-part">
-                  <label className="field span-2">
-                    <span>Part name / number <span className="req">*</span></span>
-                    <input id={`f-part-${i}-name`} className="input" value={p.name} onChange={(e) => setPart(i, "name", e.target.value)} placeholder="e.g. BRKT-104 mounting bracket" {...inv(`part.${i}.name`)} />
-                    {err(`part.${i}.name`)}
-                  </label>
-                  <label className="field">
-                    <span>Quantity <span className="req">*</span></span>
-                    <input id={`f-part-${i}-quantity`} className="input" inputMode="numeric" value={p.quantity} onChange={(e) => setPart(i, "quantity", e.target.value.replace(/[^\d]/g, ""))} placeholder="e.g. 250" {...inv(`part.${i}.quantity`)} />
-                    {err(`part.${i}.quantity`)}
-                  </label>
-                  <label className="field">
-                    <span>Also quote at</span>
-                    <input className="input" value={p.breaks} onChange={(e) => setPart(i, "breaks", e.target.value)} placeholder="e.g. 500, 1000" />
-                  </label>
-                  <label className="field span-2">
-                    <span>Material &amp; thickness</span>
-                    <input className="input" value={p.material} onChange={(e) => setPart(i, "material", e.target.value)} placeholder="e.g. 1/4in A36, 304 SS 16ga, 6061-T6" />
-                  </label>
-                  <label className="field span-2">
-                    <span>Finish</span>
-                    <input className="input" value={p.finish} onChange={(e) => setPart(i, "finish", e.target.value)} placeholder="e.g. Powder coat RAL 9005, zinc plate, as-machined" />
-                  </label>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setParts((ps) => [...ps, emptyPart()])} disabled={parts.length >= 25}>
-            <Plus /> Add another part
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setParts((ps) => [...ps, emptyPart({ material: ps[ps.length - 1]?.material, thickness: ps[ps.length - 1]?.thickness })])} disabled={parts.length >= 40}>
+            <Plus /> Add a part without a DXF
           </button>
-
-          <div className="field" style={{ marginTop: 32 }}>
-            <span>Processes involved <span className="muted">(best guess is fine)</span></span>
-            <div className="chips">
-              {capabilities.map((c) => (
-                <label key={c.slug} className="chip">
-                  <input type="checkbox" checked={processes.includes(c.slug)} onChange={() => toggle(processes, setProcesses, c.slug)} />
-                  <span>{c.title}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <label className="field" style={{ marginTop: 24 }}>
-            <span>Project notes</span>
-            <textarea className="textarea" value={f.description} onChange={set("description")} placeholder="What is the part for? Anything the shop should know: critical features, assembly, packaging, repeat volumes, target price." />
-          </label>
-        </fieldset>
-
-        <fieldset className="fs" id="s-reqs">
-          <legend><span>03</span> Requirements</legend>
-          <div className="field">
-            <span>Tolerances</span>
-            <div className="grid g-3">
-              {[
-                ["standard", "Standard", "General shop tolerances are fine"],
-                ["per-drawing", "As drawn", "Tolerances are on the drawing"],
-                ["tight", "Tight / critical", "Some features need close control"],
-              ].map(([v, t, s]) => (
-                <label className="check" key={v}>
-                  <input type="radio" name="tolerance" value={v} checked={f.tolerance === v} onChange={set("tolerance")} />
-                  <span>{t}<small>{s}</small></span>
-                </label>
-              ))}
-            </div>
-          </div>
-          {f.tolerance === "tight" && (
-            <label className="field" style={{ marginTop: 16 }}>
-              <span>Which features, and what tolerance?</span>
-              <input className="input" value={f.toleranceNotes} onChange={set("toleranceNotes")} placeholder="e.g. Bore Ø25 H7, flatness 0.05 on mounting face" />
-            </label>
-          )}
-
-          <div className="field" style={{ marginTop: 28 }}>
-            <span>Certifications &amp; documentation</span>
-            <div className="grid g-2">
-              {certificationOptions.map((c) => (
-                <label className="check" key={c}>
-                  <input type="checkbox" checked={certs.includes(c)} onChange={() => toggle(certs, setCerts, c)} />
-                  <span>{c}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <label className="field" style={{ marginTop: 16 }}>
-            <span>Other requirements</span>
-            <input className="input" value={f.certNotes} onChange={set("certNotes")} placeholder="e.g. CWB W59 weld inspection, Canadian-made material, ITAR" />
+          <label className="field" style={{ marginTop: 28 }}>
+            <span>Notes for the job</span>
+            <textarea className="textarea" value={f.notes} onChange={set("notes")} placeholder="Anything the shop should know: show faces, grain direction, etching, tolerances that matter, repeat volumes, target price." />
           </label>
         </fieldset>
 
         <fieldset className="fs" id="s-timing">
-          <legend><span>04</span> Timing &amp; delivery</legend>
+          <legend><span>03</span> Timing &amp; delivery</legend>
           <div className="grid g-2">
             <div className="field">
-              <label htmlFor="f-requiredBy" className="field-label">Required by <span className="req">*</span></label>
+              <label htmlFor="f-requiredBy" className="field-label">Needed on your dock by <span className="req">*</span></label>
               <input id="f-requiredBy" type="date" min={today} className="input" value={f.requiredBy} onChange={set("requiredBy")} disabled={f.dateFlexible} {...inv("requiredBy")} />
               <label className="check check--inline">
                 <input type="checkbox" checked={f.dateFlexible} onChange={set("dateFlexible")} />
@@ -299,29 +299,48 @@ export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; init
               </label>
               {err("requiredBy")}
             </div>
-            <label className="field">
-              <span>Deliver to</span>
-              <input className="input" value={f.delivery} onChange={set("delivery")} placeholder="City and postal code, or 'pickup'" />
-            </label>
+            <div className="field">
+              <span className="field-label">Delivery</span>
+              <div className="seg" role="radiogroup">
+                {[["delivery", "Deliver to us"], ["pickup", "We'll pick up"]].map(([v, l]) => (
+                  <label key={v} className="seg__opt">
+                    <input type="radio" name="deliveryMethod" value={v} checked={f.deliveryMethod === v} onChange={set("deliveryMethod")} />
+                    <span>{l}</span>
+                  </label>
+                ))}
+              </div>
+              {f.deliveryMethod === "delivery" && (
+                <>
+                  <input id="f-deliveryAddress" className="input" style={{ marginTop: 8 }} autoComplete="street-address" value={f.deliveryAddress} onChange={set("deliveryAddress")} placeholder="Street, city, postal code" {...inv("deliveryAddress")} />
+                  {err("deliveryAddress")}
+                </>
+              )}
+            </div>
           </div>
         </fieldset>
 
-        <fieldset className="fs" id="s-conf">
-          <legend><span>05</span> Confidentiality</legend>
-          <div className="grid g-2">
-            <label className="check">
-              <input type="radio" name="nda" value="standard" checked={f.nda === "standard"} onChange={set("nda")} />
-              <span>Standard confidentiality<small>Files are stored privately and shared only with shops quoting this job.</small></span>
-            </label>
-            <label className="check">
-              <input type="radio" name="nda" value="required" checked={f.nda === "required"} onChange={set("nda")} />
-              <span>NDA required first<small>We&rsquo;ll sign yours or send our mutual NDA before reviewing details.</small></span>
-            </label>
+        <fieldset className="fs" id="s-extras">
+          <legend><span>04</span> Paperwork &amp; NDA</legend>
+          <div className="chips">
+            {certificationOptions.map((c) => (
+              <label key={c} className="chip">
+                <input type="checkbox" checked={certs.includes(c)} onChange={() => setCerts((l) => (l.includes(c) ? l.filter((x) => x !== c) : [...l, c]))} />
+                <span>{c}</span>
+              </label>
+            ))}
           </div>
+          <label className="field" style={{ marginTop: 16 }}>
+            <span>Other requirements</span>
+            <input className="input" value={f.certNotes} onChange={set("certNotes")} placeholder="e.g. heat numbers on parts, specific mill, inspection report" />
+          </label>
+          <label className="check" style={{ marginTop: 20 }}>
+            <input type="checkbox" checked={f.nda} onChange={set("nda")} />
+            <span>I need an NDA in place first<small>We&rsquo;ll sign yours or send our mutual NDA before we share anything with a shop.</small></span>
+          </label>
         </fieldset>
 
         <fieldset className="fs" id="s-contact">
-          <legend><span>06</span> Contact</legend>
+          <legend><span>05</span> Contact</legend>
           <div className="grid g-2">
             <label className="field">
               <span>Name <span className="req">*</span></span>
@@ -356,11 +375,10 @@ export function RfqForm({ mode, initialProcess }: { mode: "blob" | "local"; init
         <div className="rfq__submit">
           {formError && <p className="form-err" role="alert">{formError}</p>}
           <button type="submit" className="btn btn--accent btn--lg" disabled={state === "sending"}>
-            {state === "sending" ? "Sending…" : uploading ? "Waiting for uploads…" : "Submit RFQ"} <Arrow />
+            {state === "sending" ? "Sending…" : uploading ? "Waiting for uploads…" : "Send for quote"} <Arrow />
           </button>
           <p className="hint">
-            By submitting you agree to our <Link href="/privacy">privacy &amp; confidentiality terms</Link>. We never share your
-            contact details with shops.
+            By sending you agree to our <Link href="/privacy">privacy &amp; confidentiality terms</Link>. Shops never see your contact details.
           </p>
         </div>
       </form>

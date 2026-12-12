@@ -1,61 +1,72 @@
-# JP Fehr: website and RFQ intake
+# Pressure Point Procurement
 
-Marketing site plus a working request-for-quote pipeline for JP Fehr, a manufacturing sourcing company in Southern Ontario.
+Website and operations platform for a laser-cutting brokerage in Southern Ontario. Customers upload DXFs and get one firm quote. Jobs are sourced blind from vetted partner shops, priced with a margin, and tracked from cut to delivery.
 
-**Stack:** Next.js 16 (App Router, TypeScript), hand-built CSS (no UI kit), hosted on Vercel.
-**Services:** Vercel Blob (private file storage), Airtable (RFQ + shop tracker), Resend (email).
+**Stack:** Next.js 16 (App Router, TypeScript), hand-built CSS, Drizzle ORM on Postgres, Vercel Blob (private files), Resend (email). Hosted on Vercel.
 
-## What's in it
-
-| Path | What |
-| --- | --- |
-| `/` | Home: hero, value, capabilities, process, service area, shop CTA, FAQ |
-| `/capabilities`, `/capabilities/[slug]` | 8 process pages, each targeting "<process> Southern Ontario" |
-| `/how-it-works` | Routing-sheet process, what to send, ground rules, FAQ |
-| `/rfq` | RFQ form: CAD uploads, multiple line items, quantity breaks, material, finish, tolerances, certifications (CWB, ISO, MTRs, FAI, CoC, PPAP), required date, delivery, NDA option, contact |
-| `/shops` | Shop partner pitch + onboarding form (processes, equipment, materials, size limits, certifications, capacity, lead time, files) |
-| `/about`, `/privacy` | Company story; privacy & file confidentiality (PIPEDA) |
-| `/api/rfq`, `/api/shops` | Validate, store (Airtable), notify team + confirm to buyer (Resend) |
-| `/api/upload` | Issues tokens so browsers upload straight to the **private** Blob store (up to 100 MB/file, 20 files) |
-| `/api/files` | Team-only download of uploaded files via HMAC-signed links (used in emails and Airtable) |
-
-Edit business details (email, phone, quote turnaround, service area) in `src/lib/site.ts`. Capability copy lives in `src/lib/capabilities.ts`, FAQ in `src/lib/faq.ts`.
-
-## How an RFQ flows
-
-1. Buyer drops files on the form. Each file uploads directly from the browser to private Blob storage under `rfq/<draft-id>/`.
-2. On submit, the server validates everything (zod), checks every file belongs to that draft and actually exists, and assigns a reference like `RFQ-261204-K7QM`.
-3. It writes a row to Airtable **and** emails the team in parallel. If either succeeds the RFQ is safe; only if both fail does the buyer see an error (with the email address as fallback).
-4. The buyer gets a confirmation email with their reference. Replying reaches the team.
-5. File links in the email and Airtable are signed and not guessable; files are never public. Airtable also gets the files as attachments.
-
-Spam protection: honeypot field, minimum fill time, per-IP rate limit.
-
-## Run locally
+## Run it locally
 
 ```bash
 npm install
-npm run dev     # http://localhost:3000
+npm run dev          # http://localhost:3000
 ```
 
-With no env vars set, everything still works: uploads go to `./.data/uploads`, RFQs to `./.data/rfqs.jsonl`, and emails are printed to the console.
+With no environment variables at all, everything still works:
 
-## Go live (about 30 minutes)
+- the database is embedded Postgres (PGlite) saved in `./.data/pglite`
+- uploads are saved in `./.data/uploads`
+- emails aren't sent. They appear in **Ops → Outbox**
+- `/ops` sign-in takes any email with the password `dev`
 
-1. **Domain.** Buy it (e.g. `jpfehr.ca` via a CIRA registrar) and add it to the Vercel project.
-2. **Vercel.** Import this repo. Under Storage, create a **Blob store with private access**, connect it, and tick "add read-write token" (`BLOB_READ_WRITE_TOKEN`).
-3. **Airtable.** Create an empty base, create a personal access token (scopes: `data.records:read`, `data.records:write`, `schema.bases:read`, `schema.bases:write`, limited to that base), then run:
-   ```bash
-   AIRTABLE_TOKEN=pat... AIRTABLE_BASE_ID=app... npm run setup:airtable
-   ```
-   This creates the `RFQs` and `Shops` tables with all fields, status pipelines (New → Reviewing → Out to shops → Quoted → Won/Lost/No bid) and internal columns (assigned shop, shop cost, quote price, PO).
-4. **Resend.** Verify the domain (DNS records), create an API key.
-5. **Env vars.** Copy `.env.example` into Vercel's environment settings and fill it in. Generate `FILE_LINK_SECRET` with `openssl rand -base64 32`.
-6. **Search.** Add the site to Google Search Console and submit `/sitemap.xml`. Create a Google Business Profile (service-area business, no public address needed) pointing at the site.
+Delete `./.data` to start fresh.
 
-## Before launch, confirm
+## The flow
 
-- Quote turnaround target (currently "2 business days") in `src/lib/site.ts`.
-- FAQ policy statements: no minimum order, willingness to sign NDAs, deliveries.
-- Shop-side terms on `/shops`: shops quote JP Fehr at their own price, can turn work down, don't contact end clients.
-- Contact email and phone.
+| Step | Who | Where |
+| --- | --- | --- |
+| 1. Upload DXFs, choose material, thickness and quantities | Customer | `/rfq`. DXFs are read in the browser: size, cut length and pierces show instantly |
+| 2. RFQ lands as job `PP-1001` and the customer gets a tracking link | System | `/ops`, `/t/<token>` |
+| 3. Ask one or more approved shops to quote | Ops | job page → *Shop quotes* |
+| 4. Shop opens a private job page with neutral file names and **no customer details**, and enters unit prices and lead time | Shop | `/s/<token>` |
+| 5. Pick the shop price to work from. Markup, minimum margin, minimum order and HST are applied live, with any line overridable | Ops | job page → *Customer quote* |
+| 6. Customer reviews the quote and accepts with name + PO, or declines with a reason | Customer | `/q/<token>` |
+| 7. The basis shop is awarded automatically and emailed a PO | System | |
+| 8. Shop marks *in production* and then *ready* (or ops does) | Shop / Ops | `/s/<token>`, job page |
+| 9. Ops marks shipped (carrier, tracking, ETA) and delivered. The customer is emailed at every step | Ops | job page |
+
+The tokens in links are 30 random characters, and each page only shows what that audience should see.
+
+## Where things live
+
+| | |
+| --- | --- |
+| `src/app/(site)` | Marketing site: home, `/laser-cutting`, `/how-it-works`, `/shops`, `/about`, `/privacy`, `/rfq` |
+| `src/app/ops` | Ops console: pipeline, job page, shops, pricing, outbox, login |
+| `src/app/(portal)` | Customer tracking `/t`, customer quote `/q`, shop job page `/s` |
+| `src/lib/jobs.ts` | All workflow logic (create job, request quotes, price, send, accept, award, status changes, emails) |
+| `src/lib/pricing.ts` | Pricing engine (integer cents). Defaults are editable in **Ops → Pricing** |
+| `src/lib/dxf.ts` | DXF analyser (lines, arcs, bulged polylines, splines, ellipses, blocks; units from `$INSUNITS`) |
+| `src/lib/terms.ts` | Short terms printed on quotes and shop pages. Placeholder until the terms are final |
+| `src/lib/site.ts` | Business details (email, phone, turnaround, service area) |
+| `src/lib/capabilities.ts` | Services. Only laser cutting is `active`; the others are written and ready to switch on |
+| `src/db/schema.ts`, `drizzle/` | Database schema and migrations |
+
+Change the schema, then run `npm run db:generate` to write a new migration. Migrations apply automatically on start.
+
+## Deploy (Vercel)
+
+1. Push to GitHub and import the repository in Vercel.
+2. **Database:** create a Neon Postgres database (or Vercel Postgres) and set `DATABASE_URL` to the pooled connection string.
+3. **Files:** Vercel → Storage → create a **private** Blob store and connect it (this sets `BLOB_READ_WRITE_TOKEN`).
+4. **Email:** verify the domain in Resend, then set `RESEND_API_KEY`, `MAIL_FROM` and `TEAM_EMAILS`.
+5. **Ops access:** set `OPS_USERS` (comma-separated emails), `OPS_PASSWORD`, `SESSION_SECRET` and `FILE_LINK_SECRET`. Generate secrets with `openssl rand -base64 32`.
+6. Set `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_CONTACT_EMAIL` once the domain is chosen.
+
+`.env.example` lists every variable.
+
+## Checks
+
+```bash
+npm run lint    # type check
+npm run build
+```

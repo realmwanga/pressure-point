@@ -1,0 +1,382 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { PartPreview } from "@/components/PartPreview";
+import { CopyButton } from "@/components/ops/CopyButton";
+import { Due, Pill, StatusPill, ago, fmtDateTime } from "@/components/ops/bits";
+import { fmtMm } from "@/lib/dxf";
+import { baseUrl, fileLinks, getJob, getPricing, listShops } from "@/lib/jobs";
+import { money } from "@/lib/money";
+import { addDays, todayIso } from "@/lib/pricing";
+import { PIPELINE, stageIndex } from "@/lib/status";
+import {
+  enterShopQuoteAction, internalNotesAction, noteAction, recordOrderAction, requestQuotesAction,
+  resendQuoteAction, shopRequestAction, statusAction,
+} from "../../../actions";
+import { QuoteBuilder } from "./QuoteBuilder";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const full = await getJob((await params).id);
+  return { title: full ? `${full.job.ref} · ${full.customer.company}` : "Job" };
+}
+
+const REQ_TONE = { sent: "neutral", viewed: "info", quoted: "accent", declined: "err", awarded: "ok", not_awarded: "neutral", withdrawn: "neutral" } as const;
+const Q_TONE = { draft: "neutral", sent: "info", accepted: "ok", declined: "err", superseded: "neutral" } as const;
+
+export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const full = await getJob(id);
+  if (!full) notFound();
+  const { job, customer, parts, files, requests, quotes, events } = full;
+  const [settings, shops, origin, links] = await Promise.all([getPricing(), listShops(), baseUrl(), fileLinks(files)]);
+
+  const fileById = new Map(files.map((f) => [f.id, f]));
+  const totalQty = parts.reduce((s, p) => s + p.quantity, 0);
+  const totalCut = parts.reduce((s, p) => s + (p.fileId ? (fileById.get(p.fileId)?.dxf?.cutLength ?? 0) * p.quantity : 0), 0);
+  const stage = stageIndex(job.status);
+  const closed = job.status === "lost" || job.status === "cancelled";
+
+  const activeReqs = requests.filter((x) => x.r.status !== "withdrawn");
+  const quotedReqs = requests.filter((x) => x.r.totalCents != null && ["quoted", "awarded", "not_awarded"].includes(x.r.status));
+  const cheapest = [...quotedReqs].sort((a, b) => (a.r.totalCents ?? 0) - (b.r.totalCents ?? 0))[0];
+  const draft = quotes.find((q) => q.status === "draft") ?? null;
+  const live = quotes.find((q) => q.status === "sent" || q.status === "accepted") ?? null;
+  const accepted = quotes.find((q) => q.status === "accepted") ?? null;
+  const awarded = requests.find((x) => x.r.status === "awarded");
+  const eligible = shops.filter((s) => s.status === "approved" && s.processes.includes("laser-cutting") && !activeReqs.some((x) => x.shop.id === s.id));
+  const trackUrl = `${origin}/t/${job.token}`;
+
+  const next = (() => {
+    if (closed) return { t: "Closed", d: job.lostReason ?? "" };
+    switch (job.status) {
+      case "new": return { t: "Request shop quotes", d: "Pick one or more approved laser shops below. They get a private job page with the files and a quote form." };
+      case "quoting": return quotedReqs.length
+        ? { t: "Build the customer quote", d: `${quotedReqs.length} of ${activeReqs.length} shops have priced it. Cheapest: ${cheapest?.shop.name} at ${money(cheapest?.r.totalCents ?? 0)}.` }
+        : { t: "Waiting on shop prices", d: `${activeReqs.length} shop${activeReqs.length === 1 ? "" : "s"} asked. Phoned-in prices can be entered by hand.` };
+      case "quoted": return { t: "Waiting on the customer", d: live ? `${live.number} sent ${ago(live.sentAt)}${live.viewedAt ? `, opened ${ago(live.viewedAt)}` : ", not opened yet"}.` : "" };
+      case "ordered": return { t: "Get it into production", d: awarded ? `Awarded to ${awarded.shop.name}. The shop marks progress from its job page, or you can here.` : "Award a shop below." };
+      case "in_production": return { t: "Being cut", d: awarded ? `At ${awarded.shop.name}.` : "" };
+      case "ready": return { t: "Arrange delivery", d: job.deliveryMethod === "pickup" ? "Customer is picking up. Let them know it's ready." : `Ship to: ${job.deliveryAddress ?? "address on file"}` };
+      case "shipped": return { t: "In transit", d: [job.carrier, job.trackingNumber, job.eta && `ETA ${job.eta}`].filter(Boolean).join(" · ") };
+      default: return { t: "Delivered", d: job.deliveredAt ? `Delivered ${fmtDateTime(job.deliveredAt)}.` : "" };
+    }
+  })();
+
+  return (
+    <div className="owrap">
+      <div className="jhead">
+        <div>
+          <Link href="/ops" className="olink">← Pipeline</Link>
+          <h1 className="otitle"><span className="mono">{job.ref}</span> {customer.company}</h1>
+          <div className="jhead__meta">
+            <StatusPill status={job.status} />
+            <span>Needed <Due iso={job.requiredBy} flexible={job.dateFlexible} /></span>
+            <span>{parts.length} parts · {totalQty.toLocaleString()} pcs{totalCut ? ` · ${fmtMm(totalCut)} total cut` : ""}</span>
+            {job.nda && <Pill tone="err">NDA requested</Pill>}
+            <span className="muted">Received {fmtDateTime(job.createdAt)}</span>
+          </div>
+        </div>
+        <div className="jhead__actions">
+          <a className="obtn obtn--ghost" href={trackUrl} target="_blank">Customer view ↗</a>
+          {!closed && job.status !== "delivered" && (
+            <details className="menu">
+              <summary className="obtn obtn--ghost">Close job</summary>
+              <form action={statusAction.bind(null, job.id)} className="menu__pop">
+                <select name="status" className="select" defaultValue="lost">
+                  <option value="lost">Lost</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <input name="reason" className="input" placeholder="Reason (price, lead time, no response…)" />
+                <input type="hidden" name="notify" value="off" />
+                <button className="obtn obtn--danger">Close job</button>
+              </form>
+            </details>
+          )}
+        </div>
+      </div>
+
+      {!closed && (
+        <ol className="rail" aria-label="Job stage">
+          {PIPELINE.map((p, i) => (
+            <li key={p.key} className={i < stage ? "done" : i === stage ? "now" : ""}><span>{p.label}</span></li>
+          ))}
+        </ol>
+      )}
+
+      <div className="next">
+        <span className="olabel">Next</span>
+        <b>{next.t}</b>
+        <span>{next.d}</span>
+      </div>
+
+      <div className="jgrid">
+        <div className="jmain">
+          {/* ---------- parts ---------- */}
+          <section className="osec">
+            <h2 className="osec__title">Parts</h2>
+            <div className="jparts">
+              {parts.map((p) => {
+                const f = p.fileId ? fileById.get(p.fileId) : undefined;
+                return (
+                  <div className="jpart" key={p.id}>
+                    {f?.dxf ? <PartPreview dxf={f.dxf} compact /> : <div className="jpart__nofile">{f ? f.name : "No DXF"}</div>}
+                    <div className="jpart__info">
+                      <b><span className="mono muted">{p.idx}.</span> {p.name}</b>
+                      <dl>
+                        <div><dt>Qty</dt><dd>{p.quantity.toLocaleString()}{p.breaks && <span className="muted"> · also {p.breaks}</span>}</dd></div>
+                        <div><dt>Material</dt><dd>{p.material}</dd></div>
+                        <div><dt>Thickness</dt><dd>{p.thickness}</dd></div>
+                        <div><dt>Edge</dt><dd>{p.finish}</dd></div>
+                        {f?.dxf && <div><dt>Cut / run</dt><dd>{fmtMm(f.dxf.cutLength * p.quantity)} · {(f.dxf.pierces * p.quantity).toLocaleString()} pierces</dd></div>}
+                      </dl>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {links.length > 0 && (
+              <ul className="flist">
+                {links.map((l) => <li key={l.url}><a href={l.url}>{l.name}</a><span className="muted">{l.size}</span></li>)}
+              </ul>
+            )}
+          </section>
+
+          {/* ---------- shop quotes ---------- */}
+          <section className="osec">
+            <h2 className="osec__title">Shop quotes <span className="muted">· shops never see the customer</span></h2>
+            {activeReqs.length > 0 && (
+              <div className="reqs">
+                {requests.map(({ r, shop }) => {
+                  const total = r.totalCents;
+                  return (
+                    <div className={`req req--${r.status}`} key={r.id}>
+                      <div className="req__top">
+                        <div>
+                          <b>{shop.name}</b> <span className="muted">· {shop.city}</span>
+                          <div className="req__sub">
+                            <Pill tone={REQ_TONE[r.status]}>{r.status.replace("_", " ")}</Pill>
+                            <span className="muted">asked {ago(r.sentAt)}{r.viewedAt && ` · opened ${ago(r.viewedAt)}`}{r.enteredBy && ` · entered by ${r.enteredBy}`}</span>
+                          </div>
+                        </div>
+                        <div className="req__price">
+                          {total != null ? <><b>{money(total)}</b><span>{r.leadDays} working days</span></> : <span className="muted">No price yet</span>}
+                        </div>
+                      </div>
+                      {r.shopNotes && <p className="req__notes">“{r.shopNotes}”</p>}
+                      {r.lines && r.lines.length > 0 && (
+                        <div className="req__lines">
+                          {parts.map((p) => {
+                            const l = r.lines!.find((x) => x.partId === p.id);
+                            return l ? <span key={p.id}>{p.idx}. {money(l.unitCents)} ea</span> : null;
+                          })}
+                          {r.extraCents > 0 && <span>+ {money(r.extraCents)} extras</span>}
+                        </div>
+                      )}
+                      <div className="req__actions">
+                        <CopyButton text={`${origin}/s/${r.token}`} label="Copy shop link" />
+                        {!["withdrawn", "declined"].includes(r.status) && (
+                          <details className="menu">
+                            <summary className="obtn obtn--ghost obtn--xs">{total != null ? "Edit price" : "Enter phoned-in price"}</summary>
+                            <form action={enterShopQuoteAction.bind(null, job.id, r.id)} className="menu__pop menu__pop--wide">
+                              {parts.map((p) => (
+                                <label key={p.id} className="field field--row">
+                                  <span>{p.idx}. {p.name} <i className="muted">× {p.quantity}</i></span>
+                                  <input name={`unit_${p.id}`} className="input" inputMode="decimal" placeholder="Unit $" defaultValue={r.lines?.find((x) => x.partId === p.id) ? ((r.lines!.find((x) => x.partId === p.id)!.unitCents) / 100).toFixed(2) : ""} />
+                                </label>
+                              ))}
+                              <div className="grid g-2">
+                                <label className="field"><span>Extras $</span><input name="extra" className="input" defaultValue={r.extraCents ? (r.extraCents / 100).toFixed(2) : ""} /></label>
+                                <label className="field"><span>Lead (working days)</span><input name="lead" className="input" defaultValue={r.leadDays ?? ""} required /></label>
+                              </div>
+                              <label className="field"><span>Notes</span><input name="notes" className="input" defaultValue={r.shopNotes ?? ""} /></label>
+                              <button className="obtn obtn--accent">Save shop price</button>
+                            </form>
+                          </details>
+                        )}
+                        {r.status === "quoted" && ["ordered", "in_production"].includes(job.status) && (
+                          <form action={shopRequestAction.bind(null, job.id, r.id)}><input type="hidden" name="op" value="award" /><button className="obtn obtn--ghost obtn--xs">Award to this shop</button></form>
+                        )}
+                        {["sent", "viewed"].includes(r.status) && (
+                          <>
+                            <form action={shopRequestAction.bind(null, job.id, r.id)}><input type="hidden" name="op" value="decline" /><button className="obtn obtn--ghost obtn--xs">Mark declined</button></form>
+                            <form action={shopRequestAction.bind(null, job.id, r.id)}><input type="hidden" name="op" value="withdraw" /><button className="obtn obtn--ghost obtn--xs">Withdraw</button></form>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {!closed && ["new", "quoting", "quoted"].includes(job.status) && (
+              eligible.length ? (
+                <form action={requestQuotesAction.bind(null, job.id)} className="askform">
+                  <span className="olabel">{activeReqs.length ? "Ask another shop" : "Ask approved laser shops"}</span>
+                  <div className="chips">
+                    {eligible.map((s) => (
+                      <label key={s.id} className="chip">
+                        <input type="checkbox" name="shop" value={s.id} defaultChecked={!activeReqs.length} />
+                        <span>{s.name}{s.city ? ` · ${s.city}` : ""}{s.rating ? ` · ${s.rating}` : ""}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="grid g-2">
+                    <label className="field"><span>Price needed by</span><input type="date" name="respondBy" className="input" defaultValue={addDays(todayIso(), 1)} /></label>
+                    <label className="field"><span>Note to shops</span><input name="message" className="input" placeholder="e.g. Repeat job likely, 4x per year" /></label>
+                  </div>
+                  <button className="obtn obtn--accent">Send quote request</button>
+                </form>
+              ) : (
+                <p className="muted">No other approved laser shops. <Link href="/ops/shops">Add or approve a shop</Link>.</p>
+              )
+            )}
+          </section>
+
+          {/* ---------- customer quote ---------- */}
+          {!closed && ["new", "quoting", "quoted"].includes(job.status) && (
+            <section className="osec">
+              <h2 className="osec__title">Customer quote</h2>
+              <QuoteBuilder
+                jobId={job.id}
+                parts={parts.map((p) => ({ id: p.id, idx: p.idx, name: p.name, quantity: p.quantity, material: p.material, thickness: p.thickness }))}
+                bases={quotedReqs.map(({ r, shop }) => ({ id: r.id, shop: shop.name, lines: r.lines ?? [], extraCents: r.extraCents, leadDays: r.leadDays, totalCents: r.totalCents ?? 0 }))}
+                defaultBasis={cheapest?.r.id ?? null}
+                settings={settings}
+                draft={draft ? { shopRequestId: draft.shopRequestId, markupBp: draft.markupBp, deliveryCostCents: draft.deliveryCostCents, deliveryCents: draft.deliveryCents, leadDays: draft.leadDays, note: draft.note ?? "", lines: draft.lines } : null}
+              />
+            </section>
+          )}
+
+          {quotes.filter((q) => q.status !== "draft").length > 0 && (
+            <section className="osec">
+              <h2 className="osec__title">Quotes sent</h2>
+              <table className="otable">
+                <thead><tr><th>Quote</th><th>Status</th><th className="num">Subtotal</th><th className="num">Margin</th><th>Activity</th><th /></tr></thead>
+                <tbody>
+                  {quotes.filter((q) => q.status !== "draft").map((q) => (
+                    <tr key={q.id}>
+                      <td className="mono">{q.number}</td>
+                      <td><Pill tone={Q_TONE[q.status]}>{q.status}</Pill></td>
+                      <td className="num">{money(q.subtotalCents)}</td>
+                      <td className="num">{money(q.subtotalCents - q.costCents)} <span className="muted small">{((1 - q.costCents / q.subtotalCents) * 100).toFixed(0)}%</span></td>
+                      <td className="small muted">
+                        {q.acceptedAt ? `Accepted ${ago(q.acceptedAt)} by ${q.acceptedName}${q.poNumber ? `, PO ${q.poNumber}` : ""}` :
+                          q.declinedAt ? `Declined ${ago(q.declinedAt)}${q.declineReason ? `: ${q.declineReason}` : ""}` :
+                          `Sent ${ago(q.sentAt)}${q.viewedAt ? ` · opened ${ago(q.viewedAt)}` : ""}`}
+                      </td>
+                      <td className="tright">
+                        <a className="obtn obtn--ghost obtn--xs" href={`${origin}/q/${q.token}`} target="_blank">View ↗</a>
+                        {q.status === "sent" && <form action={resendQuoteAction.bind(null, job.id, q.id)} style={{ display: "inline" }}><button className="obtn obtn--ghost obtn--xs">Resend</button></form>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {job.status === "quoted" && live?.status === "sent" && (
+                <form action={recordOrderAction.bind(null, job.id)} className="inline-form">
+                  <input type="hidden" name="quoteId" value={live.id} />
+                  <span className="muted small">PO came by email?</span>
+                  <input name="po" className="input" placeholder="Customer PO #" />
+                  <button className="obtn obtn--ghost">Record order on {live.number}</button>
+                </form>
+              )}
+            </section>
+          )}
+
+          {/* ---------- production & delivery ---------- */}
+          {stage >= 3 && !closed && (
+            <section className="osec">
+              <h2 className="osec__title">Production &amp; delivery</h2>
+              <div className="prod">
+                <dl className="prod__facts">
+                  <div><dt>Customer PO</dt><dd>{job.customerPo ?? "—"}</dd></div>
+                  <div><dt>Order value</dt><dd>{accepted ? `${money(accepted.subtotalCents)} + HST` : "—"}</dd></div>
+                  <div><dt>Shop</dt><dd>{awarded ? `${awarded.shop.name} · ${money(awarded.r.totalCents ?? 0)}` : "Not awarded"}</dd></div>
+                  <div><dt>Ship by</dt><dd>{job.requiredBy ? addDays(job.requiredBy, -settings.bufferDays) : "As quoted"}</dd></div>
+                  <div><dt>Delivery</dt><dd>{job.deliveryMethod === "pickup" ? "Customer pickup" : job.deliveryAddress}</dd></div>
+                  {job.trackingNumber && <div><dt>Tracking</dt><dd>{job.trackingUrl ? <a href={job.trackingUrl} target="_blank">{job.carrier} {job.trackingNumber}</a> : `${job.carrier ?? ""} ${job.trackingNumber}`}</dd></div>}
+                </dl>
+                <div className="prod__steps">
+                  {(["in_production", "ready"] as const).map((s) =>
+                    stage < stageIndex(s) ? (
+                      <form key={s} action={statusAction.bind(null, job.id)} className="prod__step">
+                        <input type="hidden" name="status" value={s} />
+                        <input name="note" className="input" placeholder="Note for the customer (optional)" />
+                        <label className="check check--inline"><input type="checkbox" name="notify" defaultChecked /><span>Email customer</span></label>
+                        <button className="obtn obtn--accent">Mark {s === "ready" ? "ready" : "in production"}</button>
+                      </form>
+                    ) : null,
+                  )}
+                  {stage < stageIndex("shipped") && (
+                    <form action={statusAction.bind(null, job.id)} className="prod__step prod__ship">
+                      <input type="hidden" name="status" value="shipped" />
+                      <div className="grid g-2">
+                        <label className="field"><span>Carrier</span><input name="carrier" className="input" placeholder={job.deliveryMethod === "pickup" ? "Customer pickup" : "e.g. Day & Ross, own truck"} /></label>
+                        <label className="field"><span>Tracking #</span><input name="trackingNumber" className="input" /></label>
+                        <label className="field"><span>Tracking URL</span><input name="trackingUrl" className="input" type="url" placeholder="https://" /></label>
+                        <label className="field"><span>ETA</span><input name="eta" className="input" type="date" /></label>
+                      </div>
+                      <label className="check check--inline"><input type="checkbox" name="notify" defaultChecked /><span>Email customer</span></label>
+                      <button className="obtn obtn--accent">Mark shipped</button>
+                    </form>
+                  )}
+                  {job.status === "shipped" && (
+                    <form action={statusAction.bind(null, job.id)} className="prod__step">
+                      <input type="hidden" name="status" value="delivered" />
+                      <input name="note" className="input" placeholder="Received by / note (optional)" />
+                      <label className="check check--inline"><input type="checkbox" name="notify" defaultChecked /><span>Email customer</span></label>
+                      <button className="obtn obtn--accent">Mark delivered</button>
+                    </form>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* ---------- sidebar ---------- */}
+        <aside className="jside">
+          <div className="card">
+            <span className="olabel">Customer</span>
+            <b className="card__big">{customer.company}</b>
+            <span>{customer.name}{customer.role && <span className="muted"> · {customer.role}</span>}</span>
+            <a href={`mailto:${customer.email}?subject=${encodeURIComponent(job.ref)}`}>{customer.email}</a>
+            {customer.phone && <a href={`tel:${customer.phone}`}>{customer.phone}</a>}
+            <div className="card__row"><CopyButton text={trackUrl} label="Copy tracking link" /></div>
+          </div>
+          <div className="card">
+            <span className="olabel">Request</span>
+            <dl className="kv">
+              <div><dt>Needed</dt><dd>{job.requiredBy ?? "Flexible"}{job.dateFlexible && job.requiredBy ? " (flexible)" : ""}</dd></div>
+              <div><dt>Delivery</dt><dd>{job.deliveryMethod === "pickup" ? "Pickup" : job.deliveryAddress}</dd></div>
+              {job.certifications.length > 0 && <div><dt>Paperwork</dt><dd>{job.certifications.join(", ")}</dd></div>}
+              {job.certNotes && <div><dt>Other</dt><dd>{job.certNotes}</dd></div>}
+              {job.referral && <div><dt>Source</dt><dd>{job.referral}</dd></div>}
+            </dl>
+            {job.notes && <p className="card__notes">“{job.notes}”</p>}
+          </div>
+          <form action={internalNotesAction.bind(null, job.id)} className="card">
+            <span className="olabel">Internal notes</span>
+            <textarea name="internalNotes" className="textarea" defaultValue={job.internalNotes ?? ""} placeholder="Only the team sees this." />
+            <button className="obtn obtn--ghost obtn--xs">Save notes</button>
+          </form>
+          <div className="card">
+            <span className="olabel">Timeline</span>
+            <form action={noteAction.bind(null, job.id)} className="tl__add">
+              <input name="message" className="input" placeholder="Add a note or call log…" />
+              <label className="check check--inline"><input type="checkbox" name="customer" /><span>Show on customer page</span></label>
+              <button className="obtn obtn--ghost obtn--xs">Add</button>
+            </form>
+            <ol className="tl">
+              {events.map((e) => (
+                <li key={e.id} className={e.customerVisible ? "tl--pub" : ""}>
+                  <span className="tl__when">{fmtDateTime(e.at)} · {e.actor.replace(/^ops:/, "").replace(/^shop:/, "shop · ")}</span>
+                  <span>{e.message}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

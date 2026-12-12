@@ -2,46 +2,37 @@ import { site } from "./site";
 
 export const faqs: { q: string; a: string[] }[] = [
   {
-    q: "Who actually makes my parts?",
+    q: "Who actually cuts my parts?",
     a: [
-      "Independent, established shops in Southern Ontario that we have vetted for the work. JP Fehr is your supplier of record: you issue one purchase order to us, we place and manage the work with the shop, and we invoice you directly.",
-      "We don't publish our shop network. That keeps the relationship simple for you and fair for the shops.",
+      `Independent laser cutting shops in ${site.region} that we've vetted for the work. Pressure Point is your supplier of record: you accept one quote, issue one PO to us, and we place and manage the work with the shop and invoice you directly.`,
+      "We don't publish our shop network. That keeps things simple for you and fair for the shops.",
     ],
   },
   {
     q: "How quickly will I get a quote?",
+    a: [`Our target is ${site.quoteTurnaround} for a complete request: a clean DXF, quantity, material and thickness. You'll get a link to review and accept the quote online.`],
+  },
+  {
+    q: "What file should I send?",
     a: [
-      `Our target is ${site.quoteTurnaround} for a complete RFQ: model, drawing, quantity, material and finish. Large assemblies and design-build projects take longer, and we'll tell you up front when that's the case.`,
+      "A DXF of each flat part, drawn 1:1, ideally one part per file with no title block or dimensions on the cut layer. When you upload a DXF we read it straight away and show you the part size, cut length and number of pierces, so wrong units or stray geometry get caught before you submit.",
+      "DWG, STEP and SolidWorks files are fine too. We'll produce the flat pattern if needed.",
     ],
   },
   {
     q: "Is there a minimum order?",
-    a: [
-      "No fixed minimum. One-off prototypes and replacement parts are welcome. If a job is too small to make sense on its own, we'll say so instead of sending a quote you won't accept.",
-    ],
+    a: ["No fixed minimum. One-offs and prototypes are welcome. Very small orders carry a minimum charge, which will always be shown clearly on the quote."],
   },
   {
-    q: "What files should I send?",
-    a: [
-      "A 3D model (STEP, IGES or SolidWorks) and a PDF drawing with tolerances is ideal. For laser-cut parts a DXF flat pattern is enough. Sketches and photos are fine for repair parts and design-build work. You can upload up to 20 files on the RFQ form.",
-    ],
+    q: "Can I follow my order?",
+    a: ["Yes. Every request gets a private tracking page showing where it is: quoted, ordered, being cut, ready, shipped and delivered, with tracking details once it ships. We email you at each step too."],
   },
   {
     q: "Will you sign an NDA?",
-    a: [
-      "Yes. Tick the NDA option on the RFQ and we'll sign yours or send our mutual NDA before you share drawings. Your files are stored privately and go only to the shops quoting your job.",
-    ],
+    a: ["Yes. Tick the NDA box on the quote form and we'll sign yours or send our mutual NDA before going further. Your files are stored privately and only go to the shops quoting your job."],
   },
   {
-    q: "Can you handle CWB, ISO or other certification requirements?",
-    a: [
-      "Tell us what your job requires on the RFQ. Certified work is only routed to shops that hold the certification, and you can request supporting paperwork such as material certs or inspection reports.",
-    ],
-  },
-  {
-    q: "Where do you deliver?",
-    a: [
-      "Parts are made in Southern Ontario. Tell us the delivery location on your RFQ and we'll include shipping or arrange pickup.",
-    ],
+    q: "Do you do bending, welding or powder coating?",
+    a: ["We're focused on laser cutting right now. If your parts also need forming, tapping or coating, mention it on the request and we'll tell you honestly whether we can include it."],
   },
 ];

@@ -1,4 +1,6 @@
 export type Capability = {
+  /** Live on the site and in the RFQ form. Inactive services are kept here, ready to switch on. */
+  active: boolean;
   slug: string;
   code: string;
   title: string;
@@ -14,12 +16,13 @@ export type Capability = {
 
 export const capabilities: Capability[] = [
   {
+    active: false,
     slug: "cnc-machining",
     code: "01",
     title: "CNC Machining",
     seoTitle: "CNC Machining in Southern Ontario",
     metaDescription:
-      "Milled and turned parts from vetted Southern Ontario machine shops. Prototypes to production, one quote and one PO through JP Fehr.",
+      "Milled and turned parts from vetted Southern Ontario machine shops. Prototypes to production, one quote and one PO through Pressure Point.",
     short: "Milled and turned parts, prototypes through production runs.",
     intro: [
       "Machined parts go wrong in predictable ways: a shop that is great at one-off prototypes quotes a 2,000-piece run badly, or a production shop won't look at a single replacement shaft. We place each job with the shop whose equipment and volume actually fit it.",
@@ -45,12 +48,13 @@ export const capabilities: Capability[] = [
     ],
   },
   {
+    active: true,
     slug: "laser-cutting",
     code: "02",
     title: "Laser Cutting",
     seoTitle: "Laser Cutting in Southern Ontario",
     metaDescription:
-      "Sheet and plate laser cutting from Southern Ontario shops: blanks, brackets, gussets and kits. Send a DXF and get one quote from JP Fehr.",
+      "Sheet and plate laser cutting from Southern Ontario shops: blanks, brackets, gussets and kits. Send a DXF and get one quote from Pressure Point.",
     short: "Sheet and plate profiles, blanks and kitted parts from DXF.",
     intro: [
       "Laser-cut parts are the backbone of most fabrications, and they are usually where lead time slips first. We match your parts to a shop with the right laser, material on the floor and a schedule that fits your date.",
@@ -75,12 +79,13 @@ export const capabilities: Capability[] = [
     ],
   },
   {
+    active: false,
     slug: "forming-bending",
     code: "03",
     title: "Forming & Bending",
     seoTitle: "Press Brake Forming & Metal Bending in Southern Ontario",
     metaDescription:
-      "Press brake forming, rolling and bending for sheet and plate parts, sourced from Southern Ontario shops by JP Fehr.",
+      "Press brake forming, rolling and bending for sheet and plate parts, sourced from Southern Ontario shops by Pressure Point.",
     short: "Press brake forming, rolling and bending of sheet and plate.",
     intro: [
       "Formed parts live or die on bend allowance, tooling and the order of operations. We check your flat pattern and bend callouts against the shop's tooling before anything is cut, so you are not the one finding out the flange is 2 mm short.",
@@ -103,12 +108,13 @@ export const capabilities: Capability[] = [
     ],
   },
   {
+    active: false,
     slug: "welding",
     code: "04",
     title: "Welding",
     seoTitle: "Custom Welding in Southern Ontario (CWB Shops)",
     metaDescription:
-      "MIG, TIG and structural welding through Southern Ontario shops, including CWB-certified shops when your job requires it. Quoted by JP Fehr.",
+      "MIG, TIG and structural welding through Southern Ontario shops, including CWB-certified shops when your job requires it. Quoted by Pressure Point.",
     short: "MIG, TIG and structural welding, with CWB shops when required.",
     intro: [
       "Not every weldment needs a CWB-certified shop, but when yours does, it is not optional. Tell us on the RFQ and we only route the job to shops that hold the certification your work requires.",
@@ -131,15 +137,16 @@ export const capabilities: Capability[] = [
     ],
   },
   {
+    active: false,
     slug: "metal-fabrication",
     code: "05",
     title: "Fabrication & Assembly",
     seoTitle: "Custom Metal Fabrication in Southern Ontario",
     metaDescription:
-      "Custom metal fabrication in Southern Ontario: cut, formed, welded, finished and assembled to print. One quote and one PO through JP Fehr.",
+      "Custom metal fabrication in Southern Ontario: cut, formed, welded, finished and assembled to print. One quote and one PO through Pressure Point.",
     short: "Cut, formed, welded and assembled to print as one job.",
     intro: [
-      "Most real jobs cross several processes. Cutting at one shop, machining at another, paint at a third: someone has to coordinate the hand-offs, and on most projects that someone is you. With JP Fehr it is us.",
+      "Most real jobs cross several processes. Cutting at one shop, machining at another, paint at a third: someone has to coordinate the hand-offs, and on most projects that someone is you. With Pressure Point it is us.",
       "We quote the full routing, schedule each step and take responsibility for the finished part.",
     ],
     typical: [
@@ -160,12 +167,13 @@ export const capabilities: Capability[] = [
     ],
   },
   {
+    active: false,
     slug: "painting-finishing",
     code: "06",
     title: "Painting & Finishing",
     seoTitle: "Powder Coating & Industrial Painting in Southern Ontario",
     metaDescription:
-      "Powder coating, wet paint, blasting and plating coordinated for your fabricated and machined parts. Sourced across Southern Ontario by JP Fehr.",
+      "Powder coating, wet paint, blasting and plating coordinated for your fabricated and machined parts. Sourced across Southern Ontario by Pressure Point.",
     short: "Powder coat, wet paint, blasting and plating.",
     intro: [
       "Finish is the part your customer sees first, and the step most often squeezed at the end of a schedule. We build it into the quote and the timeline from day one.",
@@ -188,12 +196,13 @@ export const capabilities: Capability[] = [
     ],
   },
   {
+    active: false,
     slug: "wood-products",
     code: "07",
     title: "Wood Products",
     seoTitle: "Custom Wood Products & CNC Routing in Southern Ontario",
     metaDescription:
-      "Custom wood products, crating, CNC-routed panels and millwork from Southern Ontario shops, quoted by JP Fehr.",
+      "Custom wood products, crating, CNC-routed panels and millwork from Southern Ontario shops, quoted by Pressure Point.",
     short: "Crating, routed panels, millwork and wood components.",
     intro: [
       "Southern Ontario has excellent wood shops that rarely advertise. We bring them the same drawings-first process we use for metal: clear specs, a firm quote and one point of contact.",
@@ -216,12 +225,13 @@ export const capabilities: Capability[] = [
     ],
   },
   {
+    active: false,
     slug: "equipment-design-build",
     code: "08",
     title: "Equipment Design & Build",
     seoTitle: "Custom Equipment Design & Build in Southern Ontario",
     metaDescription:
-      "From SolidWorks design to finished machine: custom equipment, fixtures and production aids designed and built in Southern Ontario through JP Fehr.",
+      "From SolidWorks design to finished machine: custom equipment, fixtures and production aids designed and built in Southern Ontario through Pressure Point.",
     short: "From SolidWorks design to a finished, assembled machine.",
     intro: [
       "Sometimes you don't have a drawing, you have a problem: a manual step that needs a fixture, a line that needs a conveyor section, a machine that no catalogue sells.",
@@ -246,4 +256,5 @@ export const capabilities: Capability[] = [
   },
 ];
 
-export const getCapability = (slug: string) => capabilities.find((c) => c.slug === slug);
+export const activeCapabilities = capabilities.filter((c) => c.active);
+export const getCapability = (slug: string) => activeCapabilities.find((c) => c.slug === slug);

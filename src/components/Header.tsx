@@ -6,7 +6,7 @@ import { Logo } from "./Logo";
 import { Arrow } from "./Icons";
 
 const nav = [
-  { href: "/capabilities", label: "Capabilities" },
+  { href: "/laser-cutting", label: "Laser cutting" },
   { href: "/how-it-works", label: "How it works" },
   { href: "/shops", label: "For shops" },
   { href: "/about", label: "About" },
@@ -31,7 +31,7 @@ export function Header() {
   return (
     <header className={`hdr${scrolled ? " hdr--scrolled" : ""}${open ? " hdr--open" : ""}`}>
       <div className="wrap hdr__bar">
-        <Link href="/" className="hdr__brand" aria-label="JP Fehr home">
+        <Link href="/" className="hdr__brand" aria-label="Pressure Point Procurement home">
           <Logo />
         </Link>
         <nav className="hdr__nav" aria-label="Primary">
@@ -47,7 +47,7 @@ export function Header() {
           ))}
         </nav>
         <Link href="/rfq" className="btn btn--accent hdr__cta">
-          Request a quote <Arrow />
+          Get a quote <Arrow />
         </Link>
         <button
           className="hdr__toggle"

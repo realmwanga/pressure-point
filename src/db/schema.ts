@@ -1,0 +1,213 @@
+import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+
+const id = () => text("id").primaryKey();
+const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export type DxfInfo = {
+  units: string;
+  width: number; // mm
+  height: number; // mm
+  cutLength: number; // mm
+  pierces: number;
+  entities: number;
+  path: string; // SVG path, y flipped, origin at min corner
+  truncated?: boolean;
+};
+
+export type JobStatus =
+  | "new" | "quoting" | "quoted" | "ordered" | "in_production" | "ready" | "shipped" | "delivered"
+  | "lost" | "cancelled";
+
+export const customers = pgTable("customers", {
+  id: id(),
+  company: text("company").notNull(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  phone: text("phone"),
+  role: text("role"),
+  createdAt: created(),
+});
+
+export const shops = pgTable("shops", {
+  id: id(),
+  name: text("name").notNull(),
+  contactName: text("contact_name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  city: text("city"),
+  website: text("website"),
+  processes: jsonb("processes").$type<string[]>().notNull().default([]),
+  equipment: text("equipment"),
+  materials: jsonb("materials").$type<string[]>().notNull().default([]),
+  envelope: text("envelope"),
+  certifications: jsonb("certifications").$type<string[]>().notNull().default([]),
+  certNotes: text("cert_notes"),
+  volumes: jsonb("volumes").$type<string[]>().notNull().default([]),
+  capacity: text("capacity"),
+  leadTime: text("lead_time"),
+  employees: text("employees"),
+  notes: text("notes"),
+  internalNotes: text("internal_notes"),
+  rating: text("rating"),
+  status: text("status").$type<"applied" | "approved" | "paused">().notNull().default("applied"),
+  createdAt: created(),
+});
+
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: id(),
+    seq: serial("seq").notNull(),
+    ref: text("ref").notNull().unique(),
+    customerId: text("customer_id").notNull().references(() => customers.id),
+    status: text("status").$type<JobStatus>().notNull().default("new"),
+    process: text("process").notNull().default("laser-cutting"),
+    requiredBy: text("required_by"),
+    dateFlexible: boolean("date_flexible").notNull().default(false),
+    deliveryMethod: text("delivery_method").$type<"delivery" | "pickup">().notNull().default("delivery"),
+    deliveryAddress: text("delivery_address"),
+    nda: boolean("nda").notNull().default(false),
+    certifications: jsonb("certifications").$type<string[]>().notNull().default([]),
+    certNotes: text("cert_notes"),
+    notes: text("notes"),
+    internalNotes: text("internal_notes"),
+    referral: text("referral"),
+    token: text("token").notNull().unique(),
+    customerPo: text("customer_po"),
+    awardedRequestId: text("awarded_request_id"),
+    acceptedQuoteId: text("accepted_quote_id"),
+    carrier: text("carrier"),
+    trackingNumber: text("tracking_number"),
+    trackingUrl: text("tracking_url"),
+    eta: text("eta"),
+    shippedAt: timestamp("shipped_at", { withTimezone: true }),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    lostReason: text("lost_reason"),
+    createdAt: created(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("jobs_status_idx").on(t.status)],
+);
+
+export const parts = pgTable("parts", {
+  id: id(),
+  jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+  idx: integer("idx").notNull(),
+  name: text("name").notNull(),
+  material: text("material"),
+  thickness: text("thickness"),
+  quantity: integer("quantity").notNull(),
+  breaks: text("breaks"),
+  finish: text("finish"),
+  fileId: text("file_id"),
+});
+
+export const files = pgTable("files", {
+  id: id(),
+  jobId: text("job_id").references(() => jobs.id, { onDelete: "cascade" }),
+  shopId: text("shop_id").references(() => shops.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  pathname: text("pathname").notNull(),
+  size: integer("size").notNull(),
+  ext: text("ext").notNull(),
+  dxf: jsonb("dxf").$type<DxfInfo>(),
+  createdAt: created(),
+});
+
+export type ShopLine = { partId: string; unitCents: number };
+
+export const shopRequests = pgTable(
+  "shop_requests",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    token: text("token").notNull().unique(),
+    status: text("status").$type<"sent" | "viewed" | "quoted" | "declined" | "awarded" | "not_awarded" | "withdrawn">().notNull().default("sent"),
+    message: text("message"),
+    respondBy: text("respond_by"),
+    lines: jsonb("lines").$type<ShopLine[]>(),
+    extraCents: integer("extra_cents").notNull().default(0), // setup / other charges from the shop
+    totalCents: integer("total_cents"),
+    leadDays: integer("lead_days"),
+    shopNotes: text("shop_notes"),
+    enteredBy: text("entered_by"), // set when the team keyed in a phoned-in price
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+  },
+  (t) => [index("shop_requests_job_idx").on(t.jobId)],
+);
+
+export type QuoteLine = {
+  partId: string | null;
+  label: string;
+  qty: number;
+  unitCostCents: number;
+  unitCents: number;
+  totalCents: number;
+  override?: boolean;
+};
+
+export const quotes = pgTable(
+  "quotes",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    n: integer("n").notNull(),
+    number: text("number").notNull(),
+    shopRequestId: text("shop_request_id"),
+    status: text("status").$type<"draft" | "sent" | "accepted" | "declined" | "superseded">().notNull().default("draft"),
+    lines: jsonb("lines").$type<QuoteLine[]>().notNull(),
+    markupBp: integer("markup_bp").notNull(),
+    costCents: integer("cost_cents").notNull(),
+    deliveryCostCents: integer("delivery_cost_cents").notNull().default(0),
+    deliveryCents: integer("delivery_cents").notNull().default(0),
+    subtotalCents: integer("subtotal_cents").notNull(),
+    taxBp: integer("tax_bp").notNull(),
+    taxCents: integer("tax_cents").notNull(),
+    totalCents: integer("total_cents").notNull(),
+    leadDays: integer("lead_days"),
+    validUntil: text("valid_until"),
+    note: text("note"),
+    token: text("token").notNull().unique(),
+    createdBy: text("created_by"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedName: text("accepted_name"),
+    poNumber: text("po_number"),
+    declinedAt: timestamp("declined_at", { withTimezone: true }),
+    declineReason: text("decline_reason"),
+    createdAt: created(),
+  },
+  (t) => [index("quotes_job_idx").on(t.jobId)],
+);
+
+export const events = pgTable(
+  "events",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    actor: text("actor").notNull(), // "customer" | "shop:<name>" | "ops:<email>" | "system"
+    kind: text("kind").notNull(),
+    message: text("message").notNull(),
+    customerVisible: boolean("customer_visible").notNull().default(false),
+  },
+  (t) => [index("events_job_idx").on(t.jobId)],
+);
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+});
+
+export type Job = typeof jobs.$inferSelect;
+export type Part = typeof parts.$inferSelect;
+export type FileRow = typeof files.$inferSelect;
+export type Shop = typeof shops.$inferSelect;
+export type ShopRequest = typeof shopRequests.$inferSelect;
+export type Quote = typeof quotes.$inferSelect;
+export type Customer = typeof customers.$inferSelect;
+export type EventRow = typeof events.$inferSelect;
