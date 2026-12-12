@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ShopForm } from "@/components/ShopForm";
-import { uploadMode } from "@/lib/files";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -11,13 +9,12 @@ export const metadata: Metadata = {
 };
 
 const deal = [
-  ["Work that fits.", "We send you jobs matched to your equipment, materials and the volumes you want, not everything that comes in."],
-  ["Clean packages.", "Checked DXFs, material, thickness, quantities and dates are sorted before a job reaches you. Questions go through one person."],
-  ["Quote in two minutes.", "Each request comes with a private job page: files, part previews and a quote form. No logins, no portals to learn."],
-  ["Your call, every time.", "You quote each job to us at your price and can turn any job down."],
+  ["Jobs by text.", "When a job fits your laser and thickness range, you get a text with a link. Files, quantities and the ship date are on one page. No app, no password."],
+  ["One price, whole job.", "Type one number and the days you need. That's your quote. Turn down anything you don't want."],
+  ["No invoices.", "We write your invoice for you and pay within 7 days of pickup. We handle the customer, payment and delivery."],
+  ["Busy? Pause it.", "One tap on your shop page stops new jobs until you have room again."],
 ];
 
-export const dynamic = "force-dynamic";
 
 export default function Shops() {
   return (
@@ -31,7 +28,7 @@ export default function Shops() {
             machines. We find the customers and handle them.
           </p>
           <div className="btn-row" style={{ marginTop: 32 }}>
-            <a href="#apply" className="btn btn--accent">Apply as a shop partner</a>
+            <Link href="/join" className="btn btn--accent">Sign up your shop</Link>
           </div>
         </div>
       </section>
@@ -50,16 +47,15 @@ export default function Shops() {
       </section>
 
       <section className="section" id="apply" style={{ scrollMarginTop: 80 }}>
-        <div className="wrap rfq">
-          <aside className="rfq__side">
-            <p className="label label--rule"><b>APP</b> Shop application</p>
-            <h2 className="h2" style={{ marginTop: 18 }}>Tell us what you do best.</h2>
-            <p className="muted" style={{ marginTop: 16 }}>
-              About five minutes. The more specific you are about equipment and capacity, the better the work we can
-              send you.
-            </p>
-          </aside>
-          <ShopForm mode={uploadMode()} />
+        <div className="wrap">
+          <div className="next-cta reg-marks">
+            <div>
+              <p className="label label--rule"><b>3 MIN</b> Shop sign-up</p>
+              <h2 className="h2" style={{ marginTop: 18 }}>Sign up from your phone.</h2>
+              <p className="muted" style={{ marginTop: 12, maxWidth: "46ch" }}>Eight quick taps: your laser, the thickest you cut, and how to pay you. We call you within one working day to switch you on.</p>
+            </div>
+            <Link href="/join" className="btn btn--accent btn--lg">Sign up your shop</Link>
+          </div>
         </div>
       </section>
     </>

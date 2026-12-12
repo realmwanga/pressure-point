@@ -6,7 +6,7 @@ import { mailMode } from "@/lib/mail";
 import { logoutAction } from "../actions";
 import { OpsNav } from "./OpsNav";
 
-export const metadata: Metadata = { title: { default: "Ops", template: "%s · Ops" }, robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: { default: "CRM", template: "%s · CRM" }, robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function OpsLayout({ children }: { children: React.ReactNode }) {
@@ -17,7 +17,7 @@ export default async function OpsLayout({ children }: { children: React.ReactNod
         <Link href="/ops" className="ops__brand">
           <Mark size={26} color="var(--cream)" />
           <span>PRESSURE<b>POINT</b></span>
-          <i>OPS</i>
+          <i>CRM</i>
         </Link>
         <OpsNav showOutbox={mailMode() === "log"} />
         <div className="ops__user">

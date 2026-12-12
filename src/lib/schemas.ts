@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { capabilities } from "./capabilities";
 import { MAX_FILES } from "./site";
+import { BEDS, DELIVERS, EXTRAS, HOURS, LASER_KW, LASER_TYPES, MAX_THICKNESS, PAYOUT, STOCK, TURNAROUND } from "./shop-profile";
 
 const s = (max: number) => z.string().trim().max(max);
 const opt = (max: number) => s(max).optional().default("");
@@ -77,26 +78,34 @@ export const rfqSchema = z
 
 export type RfqInput = z.infer<typeof rfqSchema>;
 
-export const shopSchema = z.object({
-  ...base,
-  company: s(160).min(1, "Shop name"),
-  contactName: s(120).min(2, "Your name"),
-  email: z.email("Valid email please").max(200),
-  phone: s(40).min(7, "Phone number"),
-  website: opt(200).refine((v) => v === "" || /\./.test(v), "Check the address"),
-  city: s(120).min(2, "City or town"),
-  employees: z.enum(sizeOptions).or(z.literal("")).default(""),
-  processes: z.array(z.enum(slugs)).min(1, "Pick at least one"),
-  equipment: s(4000).min(10, "List your main equipment"),
-  materials: z.array(z.enum(materialOptions)).default([]),
-  envelope: opt(400),
-  certifications: z.array(z.enum(shopCertOptions)).default([]),
-  certNotes: opt(400),
-  volumes: z.array(z.enum(volumeOptions)).default([]),
-  capacity: z.enum(capacityOptions).or(z.literal("")).default(""),
-  leadTime: opt(200),
-  notes: opt(3000),
-  agree: z.literal(true, { error: "Please confirm to continue" }),
-});
+const pick = <T extends readonly string[]>(opts: T) => z.enum(opts as unknown as [string, ...string[]]).or(z.literal("")).default("");
 
-export type ShopInput = z.infer<typeof shopSchema>;
+/** The phone-first shop sign-up (/join) and the shop's own "update my details" page. */
+export const joinSchema = z.object({
+  startedAt: z.number().int(),
+  hp: z.string().max(0).optional().default(""),
+  token: z.string().regex(/^[A-Za-z0-9_-]{20,64}$/).optional(), // set when a shop edits its own profile
+  company: s(160).min(1, "Shop name"),
+  city: s(120).min(2, "Town"),
+  contactName: s(120).min(2, "Your name"),
+  phone: s(40).refine((v) => v.replace(/\D/g, "").length >= 10, "Mobile number with area code"),
+  email: z.email("Valid email please").max(200),
+  laserType: z.enum(LASER_TYPES, { error: "Pick one" }),
+  laserKw: pick(LASER_KW),
+  laserBed: z.enum(BEDS.map((b) => b.label) as unknown as [string, ...string[]], { error: "Pick a bed size" }),
+  laserMore: opt(1000),
+  maxThickness: z.partialRecord(z.enum(["mild", "stainless", "aluminum", "galv"]), z.enum(MAX_THICKNESS.map((t) => t.label) as unknown as [string, ...string[]])).default({}),
+  extras: z.array(z.enum(EXTRAS)).default([]),
+  stock: pick(STOCK),
+  hours: pick(HOURS),
+  turnaround: pick(TURNAROUND),
+  delivers: pick(DELIVERS),
+  payoutMethod: pick(PAYOUT),
+  payoutTo: opt(200),
+  legalName: opt(200),
+  hstNumber: opt(40),
+  agree: z.boolean().default(false),
+}).refine((v) => Object.values(v.maxThickness).some((t) => t !== "No"), { path: ["maxThickness"], message: "Pick at least one material" })
+  .refine((v) => v.token || v.agree, { path: ["agree"], message: "Please agree to continue" });
+
+export type JoinInput = z.infer<typeof joinSchema>;

@@ -13,6 +13,8 @@ import {
   resendQuoteAction, shopRequestAction, statusAction,
 } from "../../../actions";
 import { QuoteBuilder } from "./QuoteBuilder";
+import { rankShops, smsHref } from "@/lib/shop-profile";
+import { jobText } from "@/lib/shops";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const full = await getJob((await params).id);
@@ -42,13 +44,22 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const live = quotes.find((q) => q.status === "sent" || q.status === "accepted") ?? null;
   const accepted = quotes.find((q) => q.status === "accepted") ?? null;
   const awarded = requests.find((x) => x.r.status === "awarded");
-  const eligible = shops.filter((s) => s.status === "approved" && s.processes.includes("laser-cutting") && !activeReqs.some((x) => x.shop.id === s.id));
+  const fitParts = parts.map((p) => {
+    const d = p.fileId ? fileById.get(p.fileId)?.dxf : undefined;
+    return { idx: p.idx, material: p.material, thickness: p.thickness, width: d?.width, height: d?.height };
+  });
+  const ranked = rankShops(shops.filter((s) => !activeReqs.some((x) => x.shop.id === s.id)), fitParts);
+  const eligible = ranked.map((r) => r.shop);
+  const best = ranked[0]?.fit.fits ? ranked[0] : null;
+  const shipByIso = job.requiredBy ? addDays(job.requiredBy, -settings.bufferDays) : null;
+  const mats = [...new Set(parts.map((p) => (p.material ?? "").replace(/\s*\(.*\)/, "")))].filter(Boolean).join(" + ");
+  const summary = `${parts.length} laser part${parts.length === 1 ? "" : "s"}, ${totalQty.toLocaleString()} pcs${mats ? `, ${mats}` : ""}`;
   const trackUrl = `${origin}/t/${job.token}`;
 
   const next = (() => {
     if (closed) return { t: "Closed", d: job.lostReason ?? "" };
     switch (job.status) {
-      case "new": return { t: "Request shop quotes", d: "Pick one or more approved laser shops below. They get a private job page with the files and a quote form." };
+      case "new": return best ? { t: `Send it to ${best.shop.name}`, d: "Best fit for the material, thickness and part size. They get an email now; text them from your phone with the button after sending." } : { t: "Pick a shop", d: "No approved shop matches every part. Check the list below or ask several to bid." };
       case "quoting": return quotedReqs.length
         ? { t: "Build the customer quote", d: `${quotedReqs.length} of ${activeReqs.length} shops have priced it. Cheapest: ${cheapest?.shop.name} at ${money(cheapest?.r.totalCents ?? 0)}.` }
         : { t: "Waiting on shop prices", d: `${activeReqs.length} shop${activeReqs.length === 1 ? "" : "s"} asked. Phoned-in prices can be entered by hand.` };
@@ -142,7 +153,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
           {/* ---------- shop quotes ---------- */}
           <section className="osec">
-            <h2 className="osec__title">Shop quotes <span className="muted">· shops never see the customer</span></h2>
+            <h2 className="osec__title">Shop <span className="muted">· shops never see the customer</span></h2>
             {activeReqs.length > 0 && (
               <div className="reqs">
                 {requests.map(({ r, shop }) => {
@@ -172,19 +183,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                         </div>
                       )}
                       <div className="req__actions">
+                        {shop.phone && ["sent", "viewed"].includes(r.status) && <a className="obtn obtn--accent obtn--xs" href={smsHref(shop.phone, jobText(job.ref, summary, `${origin}/s/${r.token}`, shipByIso))}>Text {shop.contactName.split(" ")[0]}</a>}
+                        {shop.phone && r.status === "awarded" && job.status === "ordered" && <a className="obtn obtn--accent obtn--xs" href={smsHref(shop.phone, `It's a go: ${job.ref} is yours at ${money(r.totalCents ?? 0)}. ${shipByIso ? `Ship by ${shipByIso}. ` : ""}Job page: ${origin}/s/${r.token}`)}>Text the go-ahead</a>}
                         <CopyButton text={`${origin}/s/${r.token}`} label="Copy shop link" />
                         {!["withdrawn", "declined"].includes(r.status) && (
                           <details className="menu">
                             <summary className="obtn obtn--ghost obtn--xs">{total != null ? "Edit price" : "Enter phoned-in price"}</summary>
                             <form action={enterShopQuoteAction.bind(null, job.id, r.id)} className="menu__pop menu__pop--wide">
-                              {parts.map((p) => (
-                                <label key={p.id} className="field field--row">
-                                  <span>{p.idx}. {p.name} <i className="muted">× {p.quantity}</i></span>
-                                  <input name={`unit_${p.id}`} className="input" inputMode="decimal" placeholder="Unit $" defaultValue={r.lines?.find((x) => x.partId === p.id) ? ((r.lines!.find((x) => x.partId === p.id)!.unitCents) / 100).toFixed(2) : ""} />
-                                </label>
-                              ))}
                               <div className="grid g-2">
-                                <label className="field"><span>Extras $</span><input name="extra" className="input" defaultValue={r.extraCents ? (r.extraCents / 100).toFixed(2) : ""} /></label>
+                                <label className="field"><span>Shop total, whole job $</span><input name="total" className="input" inputMode="decimal" required defaultValue={r.totalCents ? (r.totalCents / 100).toFixed(2) : ""} /></label>
                                 <label className="field"><span>Lead (working days)</span><input name="lead" className="input" defaultValue={r.leadDays ?? ""} required /></label>
                               </div>
                               <label className="field"><span>Notes</span><input name="notes" className="input" defaultValue={r.shopNotes ?? ""} /></label>
@@ -208,25 +215,59 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               </div>
             )}
             {!closed && ["new", "quoting", "quoted"].includes(job.status) && (
-              eligible.length ? (
-                <form action={requestQuotesAction.bind(null, job.id)} className="askform">
-                  <span className="olabel">{activeReqs.length ? "Ask another shop" : "Ask approved laser shops"}</span>
-                  <div className="chips">
-                    {eligible.map((s) => (
-                      <label key={s.id} className="chip">
-                        <input type="checkbox" name="shop" value={s.id} defaultChecked={!activeReqs.length} />
-                        <span>{s.name}{s.city ? ` · ${s.city}` : ""}{s.rating ? ` · ${s.rating}` : ""}</span>
-                      </label>
+              ranked.length ? (
+                <>
+                  {best && !activeReqs.length && (
+                    <form action={requestQuotesAction.bind(null, job.id)} className="pick">
+                      <span className="pick__tag">Best fit</span>
+                      <div className="pick__name">{best.shop.name}</div>
+                      <span className="muted">{[best.shop.city, best.shop.laser && [best.shop.laser.type, best.shop.laser.kw, best.shop.laser.bed].filter(Boolean).join(" "), best.shop.rating].filter(Boolean).join(" · ")}</span>
+                      <ul className="fit">{best.fit.ok.map((x) => <li key={x} className="ok">{x}</li>)}{best.fit.unknown.map((x) => <li key={x} className="unk">{x}: check</li>)}</ul>
+                      <input type="hidden" name="shop" value={best.shop.id} />
+                      <input type="hidden" name="respondBy" value={addDays(todayIso(), 1)} />
+                      <div className="pick__go">
+                        <button className="obtn obtn--accent">Send to {best.shop.name} →</button>
+                        <input name="message" className="input" placeholder="Note to the shop (optional)" />
+                      </div>
+                    </form>
+                  )}
+                  <div className="alts">
+                    <span className="olabel">{best && !activeReqs.length ? "Or send to" : activeReqs.length ? "Send to another shop" : "Approved laser shops"}</span>
+                    {ranked.filter((r) => r !== best || activeReqs.length > 0).map(({ shop: sh, fit }) => (
+                      <form key={sh.id} action={requestQuotesAction.bind(null, job.id)} className={`alt${fit.fits ? "" : " alt--bad"}`}>
+                        <div>
+                          <b>{sh.name}</b><span className="muted"> · {sh.city ?? "—"}</span>
+                          <ul className="fit">{fit.problems.map((x) => <li key={x} className="no">{x}</li>)}{fit.ok.map((x) => <li key={x} className="ok">{x}</li>)}{fit.unknown.map((x) => <li key={x} className="unk">{x}</li>)}</ul>
+                        </div>
+                        <input type="hidden" name="shop" value={sh.id} />
+                        <input type="hidden" name="respondBy" value={addDays(todayIso(), 1)} />
+                        <button className="obtn obtn--ghost obtn--xs">Send</button>
+                      </form>
                     ))}
                   </div>
-                  <div className="grid g-2">
-                    <label className="field"><span>Price needed by</span><input type="date" name="respondBy" className="input" defaultValue={addDays(todayIso(), 1)} /></label>
-                    <label className="field"><span>Note to shops</span><input name="message" className="input" placeholder="e.g. Repeat job likely, 4x per year" /></label>
-                  </div>
-                  <button className="obtn obtn--accent">Send quote request</button>
-                </form>
+                  {eligible.length > 1 && (
+                    <details style={{ marginTop: 12 }}>
+                      <summary className="mini-link" style={{ cursor: "pointer" }}>Ask several shops to bid</summary>
+                      <form action={requestQuotesAction.bind(null, job.id)} className="askform">
+                        <div className="chips">
+                          {ranked.map(({ shop: sh, fit }) => (
+                            <label key={sh.id} className="chip">
+                              <input type="checkbox" name="shop" value={sh.id} defaultChecked={fit.fits} />
+                              <span>{sh.name}{sh.city ? ` · ${sh.city}` : ""}{fit.fits ? "" : " (check fit)"}</span>
+                            </label>
+                          ))}
+                        </div>
+                        <div className="grid g-2">
+                          <label className="field"><span>Price needed by</span><input type="date" name="respondBy" className="input" defaultValue={addDays(todayIso(), 1)} /></label>
+                          <label className="field"><span>Note to shops</span><input name="message" className="input" placeholder="e.g. Repeat job likely, 4x per year" /></label>
+                        </div>
+                        <button className="obtn obtn--accent">Ask them to bid</button>
+                      </form>
+                    </details>
+                  )}
+                </>
               ) : (
-                <p className="muted">No other approved laser shops. <Link href="/ops/shops">Add or approve a shop</Link>.</p>
+                <p className="muted">No approved laser shops yet. <Link href="/ops/shops">Approve a shop</Link>.</p>
               )
             )}
           </section>
@@ -235,14 +276,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           {!closed && ["new", "quoting", "quoted"].includes(job.status) && (
             <section className="osec">
               <h2 className="osec__title">Customer quote</h2>
-              <QuoteBuilder
+              {!quotedReqs.length && !draft && <p className="muted">Opens with the shop’s price filled in as soon as they send it. Price agreed on the phone? Use “Enter phoned-in price” on the shop above.</p>}
+              {(quotedReqs.length > 0 || draft) && <QuoteBuilder
                 jobId={job.id}
                 parts={parts.map((p) => ({ id: p.id, idx: p.idx, name: p.name, quantity: p.quantity, material: p.material, thickness: p.thickness }))}
                 bases={quotedReqs.map(({ r, shop }) => ({ id: r.id, shop: shop.name, lines: r.lines ?? [], extraCents: r.extraCents, leadDays: r.leadDays, totalCents: r.totalCents ?? 0 }))}
                 defaultBasis={cheapest?.r.id ?? null}
                 settings={settings}
                 draft={draft ? { shopRequestId: draft.shopRequestId, markupBp: draft.markupBp, deliveryCostCents: draft.deliveryCostCents, deliveryCents: draft.deliveryCents, leadDays: draft.leadDays, note: draft.note ?? "", lines: draft.lines } : null}
-              />
+              />}
             </section>
           )}
 

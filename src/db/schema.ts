@@ -14,6 +14,10 @@ export type DxfInfo = {
   truncated?: boolean;
 };
 
+export type ShopStatus = "applied" | "approved" | "paused" | "declined";
+export type MaterialKey = "mild" | "stainless" | "aluminum" | "galv";
+export type LaserMachine = { type: string; kw: string; bed: string; more?: string };
+
 export type JobStatus =
   | "new" | "quoting" | "quoted" | "ordered" | "in_production" | "ready" | "shipped" | "delivered"
   | "lost" | "cancelled";
@@ -49,7 +53,24 @@ export const shops = pgTable("shops", {
   notes: text("notes"),
   internalNotes: text("internal_notes"),
   rating: text("rating"),
-  status: text("status").$type<"applied" | "approved" | "paused">().notNull().default("applied"),
+  status: text("status").$type<ShopStatus>().notNull().default("applied"),
+  // ---- structured laser profile (from /join) ----
+  token: text("token").unique(), // the shop's private home page /shop/<token>
+  laser: jsonb("laser").$type<LaserMachine | null>(),
+  maxThickness: jsonb("max_thickness").$type<Partial<Record<MaterialKey, string>>>().notNull().default({}),
+  extras: jsonb("extras").$type<string[]>().notNull().default([]),
+  stock: text("stock"),
+  hours: text("hours"),
+  turnaround: text("turnaround"),
+  delivers: text("delivers"),
+  payoutMethod: text("payout_method"),
+  payoutTo: text("payout_to"),
+  legalName: text("legal_name"),
+  hstNumber: text("hst_number"),
+  agreedAt: timestamp("agreed_at", { withTimezone: true }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  available: boolean("available").notNull().default(true),
+  availableAt: timestamp("available_at", { withTimezone: true }),
   createdAt: created(),
 });
 

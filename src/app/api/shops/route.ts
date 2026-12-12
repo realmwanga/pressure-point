@@ -1,50 +1,28 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { looksAutomated, rateLimited, resolveFiles } from "@/lib/intake";
-import { baseUrl, upsertShop } from "@/lib/jobs";
-import { esc, layout, sendSafe, table, team } from "@/lib/mail";
-import { getDb, schema } from "@/db";
-import { newId } from "@/lib/ids";
-import { shopSchema } from "@/lib/schemas";
+import { looksAutomated, rateLimited } from "@/lib/intake";
+import { joinSchema } from "@/lib/schemas";
+import { createShopFromJoin, updateShopFromJoin } from "@/lib/shops";
 import { site } from "@/lib/site";
 
+/** Shop sign-up from /join (new) and a shop editing its own details (with its token). */
 export async function POST(request: Request) {
   if (rateLimited(request))
-    return NextResponse.json({ error: "Too many submissions. Please email us instead." }, { status: 429 });
-  const parsed = shopSchema.safeParse(await request.json().catch(() => null));
+    return NextResponse.json({ error: "Too many tries. Please call or email us instead." }, { status: 429 });
+  const parsed = joinSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
-    return NextResponse.json({ error: "Please check the highlighted fields.", fields: z.flattenError(parsed.error).fieldErrors }, { status: 422 });
-  const s = parsed.data;
-  if (looksAutomated(s.hp, s.startedAt)) return NextResponse.json({ ok: true });
-
+    return NextResponse.json({ error: "Please check your answers.", fields: z.flattenError(parsed.error).fieldErrors }, { status: 422 });
+  const v = parsed.data;
   try {
-    const files = await resolveFiles("shops", s.draftId, s.files);
-    const id = await upsertShop({
-      name: s.company, contactName: s.contactName, email: s.email.toLowerCase(), phone: s.phone, city: s.city,
-      website: s.website ? (s.website.startsWith("http") ? s.website : `https://${s.website}`) : null,
-      processes: s.processes, equipment: s.equipment, materials: s.materials, envelope: s.envelope || null,
-      certifications: s.certifications, certNotes: s.certNotes || null, volumes: s.volumes, capacity: s.capacity || null,
-      leadTime: s.leadTime || null, employees: s.employees || null, notes: s.notes || null, status: "applied",
-    });
-    if (files.length) {
-      const db = await getDb();
-      await db.insert(schema.files).values(files.map((f) => ({ id: newId(), shopId: id, name: f.name, pathname: f.pathname, size: f.size, ext: f.ext })));
+    if (v.token) {
+      await updateShopFromJoin(v.token, v);
+      return NextResponse.json({ ok: true, token: v.token });
     }
-    const origin = await baseUrl();
-    await sendSafe({
-      to: team(),
-      replyTo: s.email,
-      subject: `Shop application · ${s.company} (${s.city})`,
-      html: layout({
-        heading: `Shop application: ${esc(s.company)}`,
-        body: table([["Contact", `${esc(s.contactName)} · ${esc(s.phone)} · ${esc(s.email)}`], ["City", esc(s.city)], ["Equipment", esc(s.equipment)], ["Certifications", esc(s.certifications.join(", "))], ["Capacity", esc(s.capacity)]]),
-        cta: { href: `${origin}/ops/shops/${id}`, label: "Review in Ops" },
-      }),
-      text: `Shop application from ${s.company}`,
-    });
+    if (looksAutomated(v.hp, v.startedAt)) return NextResponse.json({ ok: true });
+    const { token } = await createShopFromJoin(v);
+    return NextResponse.json({ ok: true, token });
   } catch (e) {
-    console.error("[shop] failed", e);
-    return NextResponse.json({ error: `We couldn't save your application. Please email ${site.email}.` }, { status: 500 });
+    console.error("[join] failed", e);
+    return NextResponse.json({ error: `We couldn't save that. Please email ${site.email}.` }, { status: 500 });
   }
-  return NextResponse.json({ ok: true });
 }

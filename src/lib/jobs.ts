@@ -10,6 +10,7 @@ import { money } from "./money";
 import { DEFAULT_PRICING, addDays, price, todayIso, type PricingSettings } from "./pricing";
 import { site } from "./site";
 import { customerLabel } from "./status";
+import { splitTotal } from "./shop-profile";
 
 /* ---------------- helpers ---------------- */
 
@@ -221,18 +222,25 @@ export async function requestShopQuotes(jobId: string, shopIds: string[], messag
   return sent.length;
 }
 
-export async function recordShopQuote(requestId: string, v: { lines: ShopLine[]; extraCents: number; leadDays: number; notes: string }, actor: string) {
+/** A shop's price: one total for the whole job, split across parts (by cut length where we have DXFs) for the quote builder. */
+export async function recordShopQuote(requestId: string, v: { totalCents: number; leadDays: number; notes: string }, actor: string) {
   const db = await getDb();
   const req = await db.query.shopRequests.findFirst({ where: eq(t.shopRequests.id, requestId) });
   if (!req) throw new Error("Request not found");
-  const parts = await db.query.parts.findMany({ where: eq(t.parts.jobId, req.jobId) });
-  const qty = new Map(parts.map((p) => [p.id, p.quantity]));
-  const lines = v.lines.filter((l) => qty.has(l.partId));
-  const total = lines.reduce((s, l) => s + l.unitCents * (qty.get(l.partId) ?? 0), 0) + v.extraCents;
+  const [parts, files] = await Promise.all([
+    db.query.parts.findMany({ where: eq(t.parts.jobId, req.jobId) }),
+    db.query.files.findMany({ where: eq(t.files.jobId, req.jobId) }),
+  ]);
+  const dxf = new Map(files.map((f) => [f.id, f.dxf]));
+  const { lines, extraCents } = splitTotal(
+    parts.map((p) => ({ id: p.id, quantity: p.quantity, cut: p.fileId ? dxf.get(p.fileId)?.cutLength : undefined, pierces: p.fileId ? dxf.get(p.fileId)?.pierces : undefined })),
+    v.totalCents,
+  );
+  const total = v.totalCents;
   await db
     .update(t.shopRequests)
     .set({
-      lines, extraCents: v.extraCents, totalCents: total, leadDays: v.leadDays, shopNotes: v.notes || null,
+      lines, extraCents, totalCents: total, leadDays: v.leadDays, shopNotes: v.notes || null,
       status: req.status === "awarded" ? "awarded" : "quoted", respondedAt: new Date(),
       enteredBy: actor.startsWith("ops:") ? actor.slice(4) : null,
     })

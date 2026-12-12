@@ -10,7 +10,8 @@ import {
 import { getDb, schema as t } from "@/db";
 import { eq } from "drizzle-orm";
 import { toCents } from "@/lib/money";
-import type { JobStatus } from "@/db/schema";
+import { approveShop, setShopStatus } from "@/lib/shops";
+import type { JobStatus, ShopStatus } from "@/db/schema";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const actor = (u: string) => `ops:${u}`;
@@ -43,9 +44,9 @@ export async function enterShopQuoteAction(jobId: string, requestId: string, fd:
   const u = await requireOps();
   const full = await getJob(jobId);
   if (!full || !full.requests.some((r) => r.r.id === requestId)) throw new Error("Not found");
-  const lines = full.parts.map((p) => ({ partId: p.id, unitCents: toCents(str(fd, `unit_${p.id}`)) })).filter((l) => Number.isFinite(l.unitCents));
-  if (!lines.length) return;
-  await recordShopQuote(requestId, { lines, extraCents: toCents(str(fd, "extra") || "0") || 0, leadDays: Number(str(fd, "lead")) || 0, notes: str(fd, "notes") }, actor(u));
+  const total = toCents(str(fd, "total"));
+  if (!Number.isFinite(total) || total <= 0) return;
+  await recordShopQuote(requestId, { totalCents: total, leadDays: Number(str(fd, "lead")) || 0, notes: str(fd, "notes") }, actor(u));
   revalidatePath(`/ops/jobs/${jobId}`);
 }
 
@@ -136,13 +137,28 @@ export async function saveShopAction(id: string | null, fd: FormData) {
     equipment: str(fd, "equipment") || null, materials: list("materials"), envelope: str(fd, "envelope") || null,
     certifications: list("certifications"), capacity: str(fd, "capacity") || null, leadTime: str(fd, "leadTime") || null,
     internalNotes: str(fd, "internalNotes") || null, rating: str(fd, "rating") || null,
-    status: (["applied", "approved", "paused"].includes(str(fd, "status")) ? str(fd, "status") : "applied") as "applied" | "approved" | "paused",
+    status: (["applied", "approved", "paused", "declined"].includes(str(fd, "status")) ? str(fd, "status") : "applied") as ShopStatus,
     processes: fd.getAll("processes").map(String),
   };
   if (!v.name || !v.contactName || !v.email) throw new Error("Name, contact and email are required");
   const sid = await upsertShop(v, id ?? undefined);
   revalidatePath("/ops/shops");
   redirect(`/ops/shops/${sid}`);
+}
+
+export async function approveShopAction(id: string) {
+  const u = await requireOps();
+  await approveShop(id, actor(u));
+  revalidatePath("/ops/shops");
+  redirect(`/ops/shops/${id}?approved=1`);
+}
+
+export async function shopStatusAction(id: string, fd: FormData) {
+  await requireOps();
+  const st = str(fd, "status");
+  if (st === "paused" || st === "declined" || st === "applied") await setShopStatus(id, st);
+  revalidatePath("/ops/shops");
+  revalidatePath(`/ops/shops/${id}`);
 }
 
 /* ---------- settings ---------- */

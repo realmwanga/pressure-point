@@ -20,6 +20,18 @@ With no environment variables at all, everything still works:
 
 Delete `./.data` to start fresh.
 
+## Shop onboarding
+
+| Step | Who | Where |
+| --- | --- | --- |
+| Sign up from a phone: shop, mobile, laser, max thickness per material, extras, capacity, payout, the partner deal | Shop | `/join` |
+| Review, call, approve (sends the welcome email; "Text welcome" opens your phone with the message filled in) | CRM | `/ops/shops` |
+| Shop's own page: jobs to price, jobs in the shop, "Busy, pause jobs" switch, change details | Shop | `/shop/<token>` |
+| Each new job ranks approved shops by material, thickness, bed size and availability. One click sends it to the best fit | CRM | job page |
+| Shop sends one total price and working days from the phone. We split it across parts for the quote | Shop | `/s/<token>` |
+
+Ask FIND (CRM → FIND) answers questions about jobs, shops and quotes from the database and drafts texts and emails. It is read-only and needs `ANTHROPIC_API_KEY`.
+
 ## The flow
 
 | Step | Who | Where |
