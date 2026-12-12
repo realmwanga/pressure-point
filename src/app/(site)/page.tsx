@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import Link from "next/link";
+import { AskFindButton } from "@/components/FindWidget";
 import { HeroDrawing } from "@/components/HeroDrawing";
 import { Arrow } from "@/components/Icons";
 import { PartPreview } from "@/components/PartPreview";
@@ -48,7 +49,7 @@ export default function Home() {
             </p>
             <div className="btn-row hero__actions">
               <Link href="/rfq" className="btn btn--accent">Get a laser cutting quote <Arrow /></Link>
-              <Link href="/how-it-works" className="btn btn--ghost">How it works</Link>
+              <AskFindButton>No DXF? Ask FIND</AskFindButton>
             </div>
           </div>
           <div className="hero__art">

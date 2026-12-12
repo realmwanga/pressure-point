@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { getDb, schema as t } from "@/db";
 import { looksAutomated, rateLimited, resolveFiles } from "@/lib/intake";
 import { baseUrl, createJob } from "@/lib/jobs";
 import { esc, layout, sendSafe, table, team } from "@/lib/mail";
@@ -29,12 +31,22 @@ export async function POST(request: Request) {
   try {
     job = await createJob({
       ...r,
+      referral: r.referral || (r.findChat ? "FIND chat" : ""),
       parts: r.parts.map((p) => ({ ...p, fileKey: files.some((f) => f.key === p.fileKey) ? p.fileKey : undefined })),
       files,
     });
   } catch (e) {
     console.error("[rfq] could not save", e);
     return NextResponse.json({ error: `We couldn't save your RFQ. Please email it to ${site.email}.` }, { status: 500 });
+  }
+
+  if (r.findChat) {
+    try {
+      const db = await getDb();
+      await db.update(t.findChats).set({ rfqRef: job.ref }).where(eq(t.findChats.id, r.findChat));
+    } catch (e) {
+      console.error("[rfq] could not link FIND chat", e);
+    }
   }
 
   const origin = await baseUrl();

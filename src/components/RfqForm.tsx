@@ -6,7 +6,9 @@ import { analyzeDxf, fmtMm } from "@/lib/dxf";
 import { certificationOptions } from "@/lib/schemas";
 import { site } from "@/lib/site";
 import { FINISHES, MATERIALS, THICKNESSES } from "@/lib/status";
+import type { FindDraft } from "@/db/schema";
 import { FileDrop, type FileItem } from "./FileDrop";
+import { DRAFT_KEY } from "./FindWidget";
 import { Arrow, Check, Close, Plus } from "./Icons";
 import { PartPreview } from "./PartPreview";
 
@@ -44,6 +46,36 @@ export function RfqForm({ mode }: { mode: "blob" | "local" }) {
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
   const [formError, setFormError] = useState("");
   const [result, setResult] = useState<{ ref: string; token: string } | null>(null);
+  const [findChat, setFindChat] = useState("");
+
+  // FIND (the chat helper) can fill this form in. Pick up its draft on arrival, or when it sends one while we're here.
+  useEffect(() => {
+    const load = () => {
+      let saved: { chat: string; draft: FindDraft } | null = null;
+      try { saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null"); } catch {}
+      if (!saved?.draft?.parts?.length) return;
+      sessionStorage.removeItem(DRAFT_KEY);
+      const d = saved.draft;
+      setFindChat(saved.chat);
+      setParts((ps) => [
+        ...ps.filter((p) => p.fileKey),
+        ...d.parts.map((p) => emptyPart({ name: p.name, quantity: String(p.quantity), material: p.material, thickness: p.thickness, finish: p.finish ?? FINISHES[0] })),
+      ]);
+      setF((v) => ({
+        ...v,
+        notes: d.notes ?? v.notes,
+        requiredBy: d.requiredBy ?? v.requiredBy,
+        dateFlexible: d.dateFlexible ?? (d.requiredBy ? false : v.dateFlexible),
+        deliveryMethod: d.deliveryMethod ?? v.deliveryMethod,
+        deliveryAddress: d.deliveryAddress ?? v.deliveryAddress,
+        name: d.name ?? v.name, company: d.company ?? v.company, email: d.email ?? v.email, phone: d.phone ?? v.phone,
+      }));
+      requestAnimationFrame(() => document.querySelector(".rfq-find")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    };
+    load();
+    window.addEventListener("find:draft", load);
+    return () => window.removeEventListener("find:draft", load);
+  }, []);
 
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setF((v) => ({ ...v, [k]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value }));
@@ -54,6 +86,9 @@ export function RfqForm({ mode }: { mode: "blob" | "local" }) {
     if (!/\.dxf$/i.test(file.name)) return;
     setGeo((g) => ({ ...g, [key]: { status: "reading" } }));
     setParts((ps) => {
+      // A part already described (by FIND or by hand) but with no file yet takes the first drawing dropped.
+      const waiting = ps.findIndex((p) => p.name && !p.fileKey);
+      if (waiting >= 0) return ps.map((p, i) => (i === waiting ? { ...p, fileKey: key } : p));
       const blank = ps.length === 1 && !ps[0].name && !ps[0].fileKey ? [] : ps;
       const last = blank[blank.length - 1];
       return [...blank, emptyPart({ name: stem(file.name), fileKey: key, material: last?.material ?? "", thickness: last?.thickness ?? "" })];
@@ -68,7 +103,7 @@ export function RfqForm({ mode }: { mode: "blob" | "local" }) {
   }, []);
 
   useEffect(() => {
-    if (parts.length === 0) setParts([emptyPart()]);
+    if (parts.length === 0) setParts((ps) => (ps.length ? ps : [emptyPart()]));
   }, [parts.length]);
 
   const uploading = files.some((x) => x.status === "uploading");
@@ -126,6 +161,7 @@ export function RfqForm({ mode }: { mode: "blob" | "local" }) {
           ...f,
           draftId,
           startedAt,
+          ...(findChat ? { findChat } : {}),
           certifications: certs,
           parts: parts.map((p) => ({ name: p.name, quantity: Number(p.quantity), breaks: p.breaks, material: p.material, thickness: p.thickness, finish: p.finish, fileKey: pathOf(p.fileKey) })),
           files: ready.map((x) => ({ name: x.name, pathname: x.pathname, size: x.size })),
@@ -201,6 +237,16 @@ export function RfqForm({ mode }: { mode: "blob" | "local" }) {
 
       <form className="rfq__form" onSubmit={submit} noValidate>
         <input className="hp" tabIndex={-1} autoComplete="off" name="company_url" value={f.hp} onChange={set("hp")} aria-hidden="true" />
+
+        {findChat && (
+          <div className="rfq-find" role="status">
+            <span className="rfq-find__dot" aria-hidden="true" />
+            <div>
+              <b>FIND filled this in for you.</b>
+              <p>Add your drawing files below, check the details, then press send at the bottom.</p>
+            </div>
+          </div>
+        )}
 
         <fieldset className="fs" id="s-files">
           <legend><span>01</span> Files</legend>

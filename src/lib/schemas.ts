@@ -72,6 +72,7 @@ export const rfqSchema = z
     phone: opt(40),
     role: opt(120),
     referral: opt(200),
+    findChat: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
   })
   .refine((v) => v.dateFlexible || v.requiredBy !== "", { path: ["requiredBy"], message: "Pick a date or tick flexible" })
   .refine((v) => v.deliveryMethod === "pickup" || v.deliveryAddress.length > 3, { path: ["deliveryAddress"], message: "Where should we deliver?" });

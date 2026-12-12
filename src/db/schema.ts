@@ -232,3 +232,28 @@ export type ShopRequest = typeof shopRequests.$inferSelect;
 export type Quote = typeof quotes.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
 export type EventRow = typeof events.$inferSelect;
+
+/** Conversations buyers have with FIND on the public site. Kept so the team can read them and see what people ask. */
+export type FindChatMessage = { role: "user" | "assistant"; text: string; at: string; file?: string };
+export type FindDraft = {
+  parts: { name: string; quantity: number; material: string; thickness: string; finish?: string }[];
+  notes?: string; requiredBy?: string; dateFlexible?: boolean; deliveryMethod?: "delivery" | "pickup"; deliveryAddress?: string;
+  name?: string; company?: string; email?: string; phone?: string;
+};
+export const findChats = pgTable(
+  "find_chats",
+  {
+    id: text("id").primaryKey(), // random id made in the browser
+    ipHash: text("ip_hash").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    lastAt: timestamp("last_at", { withTimezone: true }).notNull().defaultNow(),
+    turns: integer("turns").notNull().default(0), // buyer messages
+    files: integer("files").notNull().default(0), // drawings or photos sent in the chat
+    messages: jsonb("messages").$type<FindChatMessage[]>().notNull().default([]),
+    draft: jsonb("draft").$type<FindDraft>(),
+    rfqRef: text("rfq_ref"),
+    page: text("page"),
+  },
+  (t) => [index("find_chats_last_idx").on(t.lastAt), index("find_chats_ip_idx").on(t.ipHash)],
+);
+export type FindChat = typeof findChats.$inferSelect;

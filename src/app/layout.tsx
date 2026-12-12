@@ -9,6 +9,7 @@ import "./components.css";
 import "./forms.css";
 import "./ops.css";
 import "./shop.css";
+import "./find.css";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = {

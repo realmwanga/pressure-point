@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
 import { getDb, schema as t } from "@/db";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, gt } from "drizzle-orm";
 import { getJob, getPricing, listJobs, listShops } from "./jobs";
 import { money } from "./money";
 import { laserSummary, rankShops, thicknessSummary } from "./shop-profile";
@@ -25,6 +25,7 @@ How the business works:
 - We add our margin and send the customer one firm quote. Shops never see who the customer is, and customers never see which shop cut the part.
 - When the customer accepts, the shop gets the go-ahead, cuts, marks the job ready, and we deliver. We write the shop's invoice (self-billing) and pay shops within 7 days of pickup.
 - Scope right now is laser cutting only.
+- Buyers can also chat with a public version of FIND on the website, which helps them fill in a request (it never quotes prices). The customer_chats tool shows those conversations.
 
 How to answer:
 - Use the tools to look up real data before answering anything about jobs, shops, quotes or prices. Never guess a number, a name or a date. If the data isn't there, say so plainly.
@@ -123,6 +124,20 @@ function tools() {
       run: async () => {
         const p = await getPricing();
         return json({ markupPct: p.markupPct, minMargin: money(p.minMarginCents), minOrder: money(p.minOrderCents), hstPct: p.taxPct, quoteValidDays: p.quoteValidDays, bufferDays: p.bufferDays });
+      },
+    }),
+    betaZodTool({
+      name: "customer_chats",
+      description: "Recent conversations buyers had with FIND on the public website: what they asked, whether they sent a drawing, what request FIND filled in, and whether they sent it as an RFQ (job ref). Use for 'what are people asking', follow-ups on chats that didn't send.",
+      inputSchema: z.object({ days: z.number().int().min(1).max(60).describe("How far back"), onlyUnsent: z.boolean().describe("Only chats where a request was filled in but never sent") }),
+      run: async ({ days, onlyUnsent }) => {
+        const db = await getDb();
+        const rows = await db.select().from(t.findChats).where(gt(t.findChats.lastAt, new Date(Date.now() - days * 864e5))).orderBy(desc(t.findChats.lastAt)).limit(40);
+        const pick = onlyUnsent ? rows.filter((r) => r.draft && !r.rfqRef) : rows;
+        return pick.length ? json(pick.map((r) => ({
+          when: r.lastAt.toISOString().slice(0, 16), messages: r.turns, files: r.files, sentAs: r.rfqRef,
+          draft: r.draft, transcript: r.messages.slice(-12).map((m) => `${m.role === "user" ? "Buyer" : "FIND"}${m.file ? ` [sent ${m.file}]` : ""}: ${m.text.slice(0, 400)}`),
+        }))) : "No customer chats in that window.";
       },
     }),
     betaZodTool({
