@@ -549,3 +549,10 @@
 .fchat__draft { border: 1.5px solid var(--accent); padding: 10px 12px; border-radius: 8px; }
 .fchat__draft ul { margin: 6px 0; padding-left: 18px; }
 @media (max-width: 700px) { .fchat-stats { grid-template-columns: repeat(2, 1fr); } .fchat summary { grid-template-columns: 1fr; } }
+
+/* CRM app: offline strip + offline page */
+.ops-offline-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #a15c00; color: #fff; font-size: 14px; text-align: center; }
+.ops-offline { max-width: 520px; margin: 18vh auto; padding: 0 20px; font-family: var(--font-sans); color: var(--ink); }
+.ops-offline h1 { font-size: 40px; margin: 8px 0 12px; }
+.ops-offline p { line-height: 1.5; }
+@media (display-mode: standalone) { .ops__bar { padding-top: max(10px, env(safe-area-inset-top)); } }

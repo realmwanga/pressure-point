@@ -62,7 +62,7 @@ export function layout(o: { heading: string; intro?: string; body?: string; cta?
 ${o.intro ? `<tr><td style="padding:10px 28px 0;font-size:15px;line-height:1.6;color:#3a4651">${o.intro}</td></tr>` : ""}
 ${o.body ? `<tr><td style="padding:16px 28px 0;font-size:15px;line-height:1.55">${o.body}</td></tr>` : ""}
 ${o.cta ? `<tr><td style="padding:24px 28px 0"><a href="${esc(o.cta.href)}" style="display:inline-block;background:${ORANGE};color:${NAVY};font:700 13px/1 Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;padding:16px 22px">${esc(o.cta.label)} &rarr;</a></td></tr>` : ""}
-<tr><td style="padding:32px 28px 28px;font-size:12.5px;line-height:1.5;color:#7a838c">${o.footer ?? `${esc(site.name)} · ${esc(site.region)}`}</td></tr>
+<tr><td style="padding:32px 28px 28px;font-size:12.5px;line-height:1.5;color:#7a838c">${o.footer ?? `${esc(site.name)} · Laser cutting across Canada`}</td></tr>
 </table></td></tr></table></body></html>`;
   return html;
 }

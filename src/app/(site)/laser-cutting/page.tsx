@@ -3,11 +3,11 @@ import Link from "next/link";
 import { Arrow } from "@/components/Icons";
 import { Faq } from "@/components/Sections";
 import { dxfChecklist, materialsTable, typicalWork } from "@/lib/laser";
-import { serviceArea, site } from "@/lib/site";
+import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Laser Cutting in Southern Ontario: Steel, Stainless & Aluminum",
-  description: `Custom laser cutting from vetted ${site.region} shops. Upload a DXF, get one firm quote in ${site.quoteTurnaround}, and track your parts to delivery. Mild steel, stainless and aluminum.`,
+  title: "Laser Cutting Across Canada: Steel, Stainless & Aluminum",
+  description: `Custom laser cutting for customers across Canada, from vetted shops in ${site.shopRegion}. Send a file, get one firm quote in ${site.quoteTurnaround}, and track your parts to delivery. Mild steel, stainless and aluminum.`,
   alternates: { canonical: "/laser-cutting" },
 };
 
@@ -22,7 +22,7 @@ export default function LaserCutting() {
         description: metadata.description,
         url: `${site.url}/laser-cutting`,
         provider: { "@id": `${site.url}/#org` },
-        areaServed: [{ "@type": "AdministrativeArea", name: "Southern Ontario" }, ...serviceArea.map((n) => ({ "@type": "City", name: `${n}, Ontario` }))],
+        areaServed: [{ "@type": "Country", name: "Canada" }],
       },
       {
         "@type": "BreadcrumbList",
@@ -39,7 +39,7 @@ export default function LaserCutting() {
       <section className="phead grid-paper">
         <div className="wrap">
           <nav className="crumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span>/</span><span>Laser cutting</span></nav>
-          <h1 className="h1">Laser cutting in {site.region}.</h1>
+          <h1 className="h1">Laser cutting, delivered across Canada.</h1>
           <p className="lead">
             Brackets, plates, gussets, panels and blanks in mild steel, stainless and aluminum, cut by shops we know
             and managed by us from DXF to delivery.

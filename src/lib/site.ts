@@ -11,34 +11,20 @@ export const site = {
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://pressurepoint.ca").replace(/\/$/, ""),
   email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "quotes@pressurepoint.ca",
   phone: (process.env.NEXT_PUBLIC_CONTACT_PHONE ?? null) as string | null, // e.g. "+1 519 555 0100"
-  region: "Southern Ontario",
+  region: "Canada", // where customers can order from
+  shopRegion: "Southern Ontario and Manitoba", // where our partner shops are
   // City / mailing address is optional. Leave null until there is a real one.
   locality: (process.env.NEXT_PUBLIC_LOCALITY ?? null) as string | null,
   quoteTurnaround: "2 business days", // the target, shown on the site; change if it isn't realistic
-  tagline: "Laser-cut parts from Southern Ontario shops, quoted and managed for you.",
+  tagline: "Laser-cut parts from trusted Canadian shops, quoted and managed for you.",
   description:
-    "Pressure Point Procurement sources laser-cut steel, stainless and aluminum parts from vetted shops across Southern Ontario. Upload a DXF, get one firm quote, and track your order from cut to delivery.",
+    "Pressure Point Procurement sources laser-cut steel, stainless and aluminum parts for customers across Canada, cut by vetted shops in Southern Ontario and Manitoba. Send a file, get one firm quote, and track your order from cut to delivery.",
 };
 
+/** Where customers can order from (shown on the site). Partner shops are in site.shopRegion. */
 export const serviceArea = [
-  "Kitchener",
-  "Waterloo",
-  "Cambridge",
-  "Guelph",
-  "Woodstock",
-  "Stratford",
-  "London",
-  "Brantford",
-  "Hamilton",
-  "Burlington",
-  "Oakville",
-  "Mississauga",
-  "Brampton",
-  "Toronto",
-  "Niagara",
-  "St. Catharines",
-  "Listowel",
-  "Elmira",
+  "British Columbia", "Alberta", "Saskatchewan", "Manitoba", "Ontario", "Quebec",
+  "New Brunswick", "Nova Scotia", "Prince Edward Island", "Newfoundland and Labrador", "The territories",
 ];
 
 export const fileTypes = [

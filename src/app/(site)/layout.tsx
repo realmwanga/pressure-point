@@ -1,7 +1,7 @@
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { FindWidget } from "@/components/FindWidget";
-import { site, serviceArea } from "@/lib/site";
+import { site } from "@/lib/site";
 import { activeCapabilities } from "@/lib/capabilities";
 
 const orgJsonLd = {
@@ -23,8 +23,7 @@ const orgJsonLd = {
     addressCountry: "CA",
   },
   areaServed: [
-    { "@type": "AdministrativeArea", name: "Southern Ontario" },
-    ...serviceArea.map((c) => ({ "@type": "City", name: `${c}, Ontario` })),
+    { "@type": "Country", name: "Canada" },
   ],
   knowsAbout: ["Laser cutting", "Sheet metal", "Plate cutting", "DXF", ...activeCapabilities.map((c) => c.title)],
   hasOfferCatalog: {

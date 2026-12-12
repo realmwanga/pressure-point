@@ -4,7 +4,7 @@ export const faqs: { q: string; a: string[] }[] = [
   {
     q: "Who actually cuts my parts?",
     a: [
-      `Independent laser cutting shops in ${site.region} that we've vetted for the work. Pressure Point is your supplier of record: you accept one quote, issue one PO to us, and we place and manage the work with the shop and invoice you directly.`,
+      `Independent laser cutting shops in ${site.shopRegion} that we've vetted for the work. Pressure Point is your supplier of record: you accept one quote, issue one PO to us, and we place and manage the work with the shop and invoice you directly.`,
       "We don't publish our shop network. That keeps things simple for you and fair for the shops.",
     ],
   },

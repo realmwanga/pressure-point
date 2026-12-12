@@ -58,7 +58,8 @@ function Opts<T extends string>({ name, options, value, onPick, cols, left }: { 
 
 export function JoinWizard({ initial, token, startAt = 0 }: { initial?: Partial<JoinValues>; token?: string; startAt?: number }) {
   const editing = Boolean(token);
-  const steps = editing ? STEPS.filter((s) => s.key !== "deal") : STEPS;
+  // Payout details are collected when a shop is set up for its first job, not at sign-up. Shops can still add them on their own page.
+  const steps = editing ? STEPS.filter((s) => s.key !== "deal") : STEPS.filter((s) => s.key !== "paid");
   const [v, setV] = useState<JoinValues>({ ...EMPTY, ...initial });
   const [i, setI] = useState(startAt);
   const [err, setErr] = useState("");

@@ -17,7 +17,7 @@ import { site } from "./site";
 
 export const findEnabled = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
-const SYSTEM = `You are FIND, the back-office assistant inside the ${site.name} CRM. You help the two partners, Jake (sales, shops) and Mwanga (marketing, tech), run a laser-cutting brokerage in ${site.region}.
+const SYSTEM = `You are FIND, the back-office assistant inside the ${site.name} CRM. You help the two partners, Jake (sales, shops) and Mwanga (marketing, tech), run a laser-cutting brokerage: customers anywhere in Canada, partner shops in ${site.shopRegion}.
 
 How the business works:
 - Customers send DXFs through the website. Each request becomes a job (PP-1001, PP-1002...).

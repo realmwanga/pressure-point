@@ -6,7 +6,7 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "How It Works",
-  description: `How Pressure Point quotes, places and tracks laser cutting with ${site.region} shops: upload a DXF, accept one quote online, follow your order to delivery.`,
+  description: `How Pressure Point quotes, places and tracks laser cutting with shops in ${site.shopRegion}, for customers across Canada: send a file, accept one quote online, follow your order to delivery.`,
   alternates: { canonical: "/how-it-works" },
 };
 

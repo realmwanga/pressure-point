@@ -58,7 +58,7 @@ export default async function Quote({ params, searchParams }: { params: Promise<
         <header className="qdoc__head">
           <div>
             <span className="olabel">{site.name}</span>
-            <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--ink-3)" }}>Laser cutting · {site.region}<br />{site.email}</p>
+            <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--ink-3)" }}>Laser cutting · Canada<br />{site.email}</p>
           </div>
           <div className="qdoc__no">
             <span className="olabel">Quote</span>

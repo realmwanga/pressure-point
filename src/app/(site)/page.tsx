@@ -25,13 +25,13 @@ export default function Home() {
           <div>
             <div className="hero__kicker">
               <span className="label"><b>●</b> Laser cutting</span>
-              <span className="label">{site.region}, Canada</span>
+              <span className="label">Shipping across Canada</span>
             </div>
             <h1 className="h-display hero__title">
               Send the file. <span className="accent">We&rsquo;ll get it cut.</span>
             </h1>
             <p className="lead hero__lead">
-              Metal parts cut by trusted Ontario shops. Not sure what to send? FIND will walk you through it, one simple step at a time.
+              Metal parts cut by trusted shops in {site.shopRegion}, delivered anywhere in Canada. Not sure what to send? FIND will walk you through it, one simple step at a time.
             </p>
             <div className="btn-row hero__actions">
               <AskFindButton className="btn btn--accent">Start with FIND <Arrow /></AskFindButton>

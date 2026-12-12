@@ -6,7 +6,7 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Get a Laser Cutting Quote",
-  description: `Upload DXF files and get one firm laser cutting quote from ${site.region} shops. We check each DXF on upload: size, cut length and pierces.`,
+  description: `Send a file, or just describe the part, and get one firm laser cutting quote. Shipping across Canada.`,
   alternates: { canonical: "/rfq" },
 };
 

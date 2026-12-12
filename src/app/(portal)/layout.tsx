@@ -15,7 +15,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       </header>
       <main className="portal__main">{children}</main>
       <footer className="portal__foot">
-        <span>{site.name} · Laser cutting, {site.region}</span>
+        <span>{site.name} · Laser cutting across Canada</span>
         <span>This page is private to you. Please don’t share the link.</span>
       </footer>
     </div>

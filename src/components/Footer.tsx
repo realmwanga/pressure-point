@@ -40,13 +40,13 @@ export function Footer() {
               <ul>
                 <li><a href={`mailto:${site.email}`}>{site.email}</a></li>
                 {site.phone && <li><a href={`tel:${site.phone.replace(/\s/g, "")}`}>{site.phone}</a></li>}
-                <li className="muted">{site.locality ? `${site.locality}, ` : ""}{site.region}, Canada</li>
+                <li className="muted">{site.locality ? `${site.locality}, ` : ""}Shipping across Canada</li>
               </ul>
             </div>
           </div>
         </div>
         <div className="ftr__area">
-          <p className="label">Laser cutting for manufacturers across {site.region}</p>
+          <p className="label">Laser cutting for customers across Canada · Partner shops in {site.shopRegion}</p>
           <p className="ftr__cities">{serviceArea.join(" · ")}</p>
         </div>
         <div className="ftr__base">

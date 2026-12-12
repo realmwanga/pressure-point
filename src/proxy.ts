@@ -14,7 +14,7 @@ export function proxy(request: NextRequest) {
 
   if (isCrm) {
     if (pathname === "/") return NextResponse.redirect(new URL("/ops", request.url));
-    if (pathname.startsWith("/ops") || pathname.startsWith("/api/")) return NextResponse.next();
+    if (pathname.startsWith("/ops") || pathname.startsWith("/api/") || pathname.startsWith("/crm-icons/")) return NextResponse.next();
     const site = process.env.NEXT_PUBLIC_SITE_URL;
     if (site) return NextResponse.redirect(new URL(pathname + search, site));
     return NextResponse.next();

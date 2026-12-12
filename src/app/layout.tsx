@@ -15,7 +15,7 @@ import { site } from "@/lib/site";
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: {
-    default: "Pressure Point Procurement | Laser Cutting in Southern Ontario",
+    default: "Pressure Point Procurement | Laser Cutting Across Canada",
     template: "%s | Pressure Point Procurement",
   },
   description: site.description,
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     locale: "en_CA",
     siteName: site.name,
     url: site.url,
-    title: "Pressure Point Procurement | Laser-cut parts from Southern Ontario shops",
+    title: "Pressure Point Procurement | Laser-cut parts, quoted and delivered across Canada",
     description: site.description,
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "Pressure Point Procurement: laser-cut parts, quoted and delivered." }],
   },

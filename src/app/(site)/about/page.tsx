@@ -6,7 +6,7 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "About",
-  description: `Pressure Point Procurement connects manufacturers with skilled laser cutting shops across ${site.region}, acting as one accountable supplier from quote to delivery.`,
+  description: `Pressure Point Procurement connects manufacturers with skilled laser cutting shops in ${site.shopRegion}, acting as one accountable supplier from quote to delivery.`,
   alternates: { canonical: "/about" },
 };
 
@@ -18,7 +18,7 @@ export default function About() {
           <nav className="crumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span>/</span><span>About</span></nav>
           <h1 className="h1">Good shops. Too busy to sell.</h1>
           <p className="lead">
-            Pressure Point exists because of a mismatch we kept seeing in {site.region} manufacturing.
+            Pressure Point exists because of a mismatch we kept seeing in Canadian manufacturing.
           </p>
         </div>
       </section>
@@ -59,7 +59,7 @@ export default function About() {
             {[
               ["We take the order, not a listing fee.", "Online marketplaces pass your drawing to whoever bids lowest and step back. We issue the PO, own the schedule and answer for the result."],
               ["We know the shops.", "Every shop we place work with is vetted for the kind of work we send it. Matching is done by people, not an algorithm."],
-              ["Local by design.", `Every shop we use is in ${site.region}. Short supply lines, real conversations, and parts that don't spend weeks in transit.`],
+              ["Local by design.", `Every shop we use is in ${site.shopRegion}, and we know them by name. Real conversations, and parts that don't sit in a container overseas.`],
             ].map(([t, b], i) => (
               <div className="value" key={t} style={{ paddingLeft: 0, borderLeft: 0 }}>
                 <span className="value__n">0{i + 1}</span>

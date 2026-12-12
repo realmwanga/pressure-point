@@ -5,7 +5,7 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Laser shops: get more work, no selling",
-  description: `Pressure Point sends laser cutting jobs to shops in ${site.region}. You set the price, we handle the customer, you're paid within 7 days. Free to join.`,
+  description: `Pressure Point sends laser cutting jobs to shops in ${site.shopRegion}. You set the price, we handle the customer, you're paid within 7 days. Free to join.`,
   alternates: { canonical: "/partners" },
 };
 
@@ -37,10 +37,10 @@ const deal = [
 ];
 
 const faq = [
-  ["Who are the customers?", `Businesses across ${site.region}: manufacturers, fabricators, sign makers, farms and product companies. We check every request before it's sent to you.`],
+  ["Who are the customers?", `Businesses across Canada: manufacturers, fabricators, sign makers, farms and product companies. We check every request before it's sent to you.`],
   ["How much work will I get?", "It depends on your machine and what customers need that week. We're growing the work now, and shops that respond quickly get offered more."],
   ["Do I need a computer?", "No. Everything works from your phone: a text with a link, one page per job, big buttons."],
-  ["Who's behind Pressure Point?", `A small Ontario team: Jake looks after shops and customers, Mwanga runs the system. Questions? Email ${site.email}.`],
+  ["Who's behind Pressure Point?", `A small Canadian team: Jake looks after shops and customers, Mwanga runs the system. Questions? Email ${site.email}.`],
 ];
 
 export default function Partners() {
@@ -48,7 +48,7 @@ export default function Partners() {
     <>
       <section className="pt-hero grid-paper">
         <div className="wrap pt-hero__in">
-          <p className="label"><b>●</b> For laser cutting shops in {site.region}</p>
+          <p className="label"><b>●</b> For laser cutting shops in {site.shopRegion}</p>
           <h1 className="pt-hero__t">More laser work. <span className="accent">No selling, no invoices.</span></h1>
           <p className="pt-hero__lead">We find the customers. You cut the parts and get paid within 7 days.</p>
           <SignUp big />
