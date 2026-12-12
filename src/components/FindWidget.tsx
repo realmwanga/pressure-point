@@ -129,7 +129,8 @@ export function FindWidget() {
     setErr("");
   }
 
-  if (!s.id) return null;
+  // FIND helps buyers. Pages written for shops don't show it.
+  if (!s.id || pathname.startsWith("/partners") || pathname.startsWith("/shops")) return null;
   const close = () => setS((v) => ({ ...v, open: false }));
 
   return (

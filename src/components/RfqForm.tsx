@@ -20,6 +20,8 @@ type Geo = { status: "reading" | "ok" | "error"; info?: DxfInfo; error?: string 
 let uidN = 0;
 const uid = () => `p${++uidN}`;
 const emptyPart = (over: Partial<Part> = {}): Part => ({ uid: uid(), name: "", quantity: "", breaks: "", material: "", thickness: "", finish: FINISHES[0], fileKey: "", ...over });
+const NOT_SURE = "Not sure (help me choose)";
+const NON_DXF_PART = /\.(pdf|png|jpe?g|heic|dwg|step|stp|sldprt|x_t|x_b|iges|igs)$/i;
 const stem = (n: string) => n.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
 
 const steps = [
@@ -48,6 +50,9 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
   const [formError, setFormError] = useState("");
   const [result, setResult] = useState<{ ref: string; token: string } | null>(null);
   const [findChat, setFindChat] = useState("");
+  // "file": the usual parts list. "describe": no file yet, the buyer explains the part in words.
+  const [start, setStart] = useState<"file" | "describe">("file");
+  const [desc, setDesc] = useState({ text: "", quantity: "", material: NOT_SURE, thickness: NOT_SURE });
 
   // FIND (the chat helper) can fill this form in. Pick up its draft on arrival, or when it sends one while we're here.
   useEffect(() => {
@@ -84,7 +89,18 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
 
   // A DXF dropped on the form becomes a part line, drawn back to the buyer with its geometry.
   const onAdd = useCallback((key: string, file: File) => {
-    if (!/\.dxf$/i.test(file.name)) return;
+    if (!/\.dxf$/i.test(file.name)) {
+      // PDFs, photos and CAD models become a part line too (no geometry preview).
+      if (!NON_DXF_PART.test(file.name)) return;
+      setParts((ps) => {
+        const waiting = ps.findIndex((p) => p.name && !p.fileKey);
+        if (waiting >= 0) return ps.map((p, i) => (i === waiting ? { ...p, fileKey: key } : p));
+        const blank = ps.length === 1 && !ps[0].name && !ps[0].fileKey ? [] : ps;
+        const last = blank[blank.length - 1];
+        return [...blank, emptyPart({ name: stem(file.name), fileKey: key, material: last?.material ?? "", thickness: last?.thickness ?? "" })];
+      });
+      return;
+    }
     setGeo((g) => ({ ...g, [key]: { status: "reading" } }));
     setParts((ps) => {
       // A part already described (by FIND or by hand) but with no file yet takes the first drawing dropped.
@@ -125,7 +141,10 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
 
   function validate(): Errors {
     const e: Errors = {};
-    parts.forEach((p, i) => {
+    if (start === "describe") {
+      if (desc.text.trim().length < 15) e["desc.text"] = "Tell us a bit more: what is it, roughly how big, what it's for";
+      if (!/^\d+$/.test(desc.quantity) || +desc.quantity < 1) e["desc.quantity"] = "How many?";
+    } else parts.forEach((p, i) => {
       if (!p.name.trim()) e[`part.${i}.name`] = "Name or part number";
       if (!/^\d+$/.test(p.quantity) || +p.quantity < 1) e[`part.${i}.quantity`] = "Whole number";
       if (!p.material) e[`part.${i}.material`] = "Pick a material";
@@ -164,7 +183,12 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
           startedAt,
           ...(findChat ? { findChat } : {}),
           certifications: certs,
-          parts: parts.map((p) => ({ name: p.name, quantity: Number(p.quantity), breaks: p.breaks, material: p.material, thickness: p.thickness, finish: p.finish, fileKey: pathOf(p.fileKey) })),
+          ...(start === "describe"
+            ? {
+                notes: `What they need (no drawing yet):\n${desc.text.trim()}${f.notes.trim() ? `\n\n${f.notes.trim()}` : ""}`,
+                parts: [{ name: desc.text.trim().split(/[.\n]/)[0].slice(0, 80) || "Described part", quantity: Number(desc.quantity), breaks: "", material: desc.material, thickness: desc.thickness, finish: FINISHES[0], fileKey: "" }],
+              }
+            : { parts: parts.map((p) => ({ name: p.name, quantity: Number(p.quantity), breaks: p.breaks, material: p.material, thickness: p.thickness, finish: p.finish, fileKey: pathOf(p.fileKey) })) }),
           files: ready.map((x) => ({ name: x.name, pathname: x.pathname, size: x.size })),
         }),
       });
@@ -249,14 +273,58 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
           </div>
         )}
 
+        <div className="rfq-start" role="radiogroup" aria-label="How do you want to start?">
+          <button type="button" role="radio" aria-checked={start === "file"} className={`rfq-start__opt${start === "file" ? " on" : ""}`} onClick={() => setStart("file")}>
+            <b>I have a file</b><span>DXF, CAD, PDF drawing or a photo</span>
+          </button>
+          <button type="button" role="radio" aria-checked={start === "describe"} className={`rfq-start__opt${start === "describe" ? " on" : ""}`} onClick={() => setStart("describe")}>
+            <b>No file yet</b><span>Just tell us what you need</span>
+          </button>
+        </div>
+
+        {start === "describe" ? (
+          <fieldset className="fs" id="s-files">
+            <legend><span>01</span> What you need</legend>
+            <p className="fs__intro">Describe the part in your own words. We&rsquo;ll read it, ask any questions, and tell you what we need to quote it. Not sure what to say? <button type="button" className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent("find:open"))}>Ask FIND</button>.</p>
+            <label className="field">
+              <span>Describe the part <span className="req">*</span></span>
+              <textarea id="f-desc-text" className="textarea" rows={5} value={desc.text} onChange={(e) => setDesc((d) => ({ ...d, text: e.target.value }))}
+                placeholder="e.g. A flat steel plate about 6 x 8 inches with four 1/2 inch holes in the corners, for mounting a pump." {...inv("desc.text")} />
+              {err("desc.text")}
+            </label>
+            <div className="grid g-part" style={{ marginTop: 16 }}>
+              <label className="field">
+                <span>How many <span className="req">*</span></span>
+                <input id="f-desc-quantity" className="input" inputMode="numeric" value={desc.quantity} onChange={(e) => setDesc((d) => ({ ...d, quantity: e.target.value.replace(/[^\d]/g, "") }))} placeholder="e.g. 20" {...inv("desc.quantity")} />
+                {err("desc.quantity")}
+              </label>
+              <label className="field span-2">
+                <span>Material</span>
+                <select className="select" value={desc.material} onChange={(e) => setDesc((d) => ({ ...d, material: e.target.value }))}>
+                  {MATERIALS.map((m) => <option key={m}>{m}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span>Thickness</span>
+                <select className="select" value={desc.thickness} onChange={(e) => setDesc((d) => ({ ...d, thickness: e.target.value }))}>
+                  {THICKNESSES.map((m) => <option key={m}>{m}</option>)}
+                </select>
+              </label>
+            </div>
+            <p className="fs__intro" style={{ marginTop: 24 }}>Got a sketch, photo or old part picture? Add it here. It&rsquo;s optional.</p>
+            <FileDrop kind="rfq" draftId={draftId} mode={mode} items={files} setItems={setFiles} onAdd={onAdd} onRemove={onRemove}
+              title="Add a photo or sketch (optional)" hint="Photos · PDF · any drawing" />
+          </fieldset>
+        ) : (
         <fieldset className="fs" id="s-files">
           <legend><span>01</span> Files</legend>
           <p className="fs__intro">Add a file for each part: a DXF, CAD file, PDF drawing or a photo. DXF files are read straight away and added to your parts list.</p>
           <FileDrop kind="rfq" draftId={draftId} mode={mode} items={files} setItems={setFiles} onAdd={onAdd} onRemove={onRemove}
             title="Drop your files here" hint="DXF · DWG · STEP · PDF · photos · ZIP" />
         </fieldset>
+        )}
 
-        <fieldset className="fs" id="s-parts">
+        <fieldset className="fs" id="s-parts" hidden={start === "describe"}>
           <legend><span>02</span> Parts</legend>
           <p className="fs__intro">Material, thickness and quantity for each part. Add &ldquo;also quote at&rdquo; for volume pricing.</p>
           <div className="parts">
@@ -328,7 +396,10 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setParts((ps) => [...ps, emptyPart({ material: ps[ps.length - 1]?.material, thickness: ps[ps.length - 1]?.thickness })])} disabled={parts.length >= 40}>
             <Plus /> Add a part without a file
           </button>
-          <label className="field" style={{ marginTop: 28 }}>
+        </fieldset>
+
+        <fieldset className="fs" id="s-notes">
+          <label className="field">
             <span>Notes for the job</span>
             <textarea className="textarea" value={f.notes} onChange={set("notes")} placeholder="Anything the shop should know: show faces, grain direction, etching, tolerances that matter, repeat volumes, target price." />
           </label>

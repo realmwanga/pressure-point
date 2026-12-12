@@ -94,3 +94,13 @@
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-weight: 600; }
 .findw__head > div:first-child { display: grid; gap: 2px; }
 .findw__human { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.35; color: #ffd9b8; max-width: 30em; }
+
+/* RFQ: choose to start with a file or a description */
+.rfq-start { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 28px; }
+.rfq-start__opt { display: grid; gap: 4px; text-align: left; padding: 18px 20px; border: 1.5px solid var(--rule-soft); border-radius: 12px; background: #fff; cursor: pointer; font: inherit; color: var(--ink); }
+.rfq-start__opt b { font-size: 18px; }
+.rfq-start__opt span { font-size: 14px; color: var(--ink-3); }
+.rfq-start__opt.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: #fffaf3; }
+.rfq-start__opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#s-notes { padding-top: 0; }
+@media (max-width: 560px) { .rfq-start { grid-template-columns: 1fr; } }

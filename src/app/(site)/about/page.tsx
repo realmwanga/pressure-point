@@ -76,7 +76,7 @@ export default function About() {
           <AreaList />
           <div className="btn-row" style={{ marginTop: 48 }}>
             <Link href="/rfq" className="btn btn--accent">Request a quote <Arrow /></Link>
-            <Link href="/shops" className="btn btn--ghost">Become a shop partner</Link>
+            <Link href="/partners" className="btn btn--ghost">Become a shop partner</Link>
           </div>
         </div>
       </section>

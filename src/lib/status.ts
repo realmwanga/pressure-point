@@ -33,12 +33,13 @@ export const MATERIALS = [
   "Aluminum 6061",
   "Galvanized / galvanneal",
   "Other (note below)",
+  "Not sure (help me choose)",
 ];
 
 export const THICKNESSES = [
   "24 ga (0.6 mm)", "22 ga (0.8 mm)", "20 ga (0.9 mm)", "18 ga (1.2 mm)", "16 ga (1.5 mm)", "14 ga (1.9 mm)",
   "12 ga (2.7 mm)", "11 ga (3.0 mm)", "10 ga (3.4 mm)", "3/16\" (4.8 mm)", "1/4\" (6.4 mm)", "5/16\" (7.9 mm)",
-  "3/8\" (9.5 mm)", "1/2\" (12.7 mm)", "5/8\" (15.9 mm)", "3/4\" (19.1 mm)", "1\" (25.4 mm)", "Other",
+  "3/8\" (9.5 mm)", "1/2\" (12.7 mm)", "5/8\" (15.9 mm)", "3/4\" (19.1 mm)", "1\" (25.4 mm)", "Other", "Not sure (help me choose)",
 ];
 
 export const FINISHES = ["As cut", "Deburred", "Deburred + grained", "Need powder coat (quote separately)"];

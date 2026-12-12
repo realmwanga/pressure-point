@@ -8,7 +8,7 @@ import { Arrow } from "./Icons";
 const nav = [
   { href: "/laser-cutting", label: "Laser cutting" },
   { href: "/how-it-works", label: "How it works" },
-  { href: "/shops", label: "For shops" },
+  { href: "/partners", label: "For shops" },
   { href: "/about", label: "About" },
 ];
 

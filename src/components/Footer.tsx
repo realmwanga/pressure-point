@@ -30,7 +30,7 @@ export function Footer() {
               <p className="label">Company</p>
               <ul>
                 <li><Link href="/how-it-works">How it works</Link></li>
-                <li><Link href="/shops">Become a shop partner</Link></li>
+                <li><Link href="/partners">Become a shop partner</Link></li>
                 <li><Link href="/about">About</Link></li>
                 <li><Link href="/privacy">Privacy &amp; confidentiality</Link></li>
               </ul>

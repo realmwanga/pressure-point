@@ -9,7 +9,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/laser-cutting", 0.9),
     page("/rfq", 0.9),
     page("/how-it-works", 0.7),
-    page("/shops", 0.6),
+    page("/partners", 0.6),
     page("/about", 0.5),
     page("/privacy", 0.2),
   ];

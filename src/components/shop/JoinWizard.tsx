@@ -123,6 +123,12 @@ export function JoinWizard({ initial, token, startAt = 0 }: { initial?: Partial<
 
       <h1 className="sx-h">{step.title}</h1>
       {step.lead && <p className="sx-lead">{step.lead}</p>}
+      {i === 0 && !editing && (
+        <p className="sx-lead">
+          Free to join. Jobs come to your phone by text, you set the price, and we pay you within 7 days.{" "}
+          <a href="/partners">See how it works</a>
+        </p>
+      )}
 
       <form onSubmit={(e) => { e.preventDefault(); next(); }} noValidate>
         {step.key === "shop" && (

@@ -100,7 +100,7 @@ export default function Home() {
             <b>Send your file and get one firm quote</b>
             <span className="hs-link__go">Get a quote <Arrow /></span>
           </Link>
-          <Link href="/shops" className="hs-link hs-link--dark">
+          <Link href="/partners" className="hs-link hs-link--dark">
             <span className="hs-tile__k">Run a laser shop?</span>
             <b>We bring the work. You cut the parts.</b>
             <span className="hs-link__go">Become a partner shop <Arrow /></span>
