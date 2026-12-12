@@ -195,9 +195,16 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         const fe: Errors = {};
-        for (const [k, v] of Object.entries(body.fields ?? {})) fe[k] = (v as string[])[0];
+        // Map the server's field paths onto the fields on screen; anything we can't place is spelled out in the message.
+        const loose: string[] = [];
+        for (const { path, message } of (body.issues ?? []) as { path: string; message: string }[]) {
+          const m = path.match(/^parts\.(\d+)\.(\w+)$/);
+          const key = m ? (start === "describe" ? (m[2] === "quantity" ? "desc.quantity" : "desc.text") : `part.${m[1]}.${m[2]}`) : path;
+          if (document.getElementById(`f-${key.replace(/\./g, "-")}`)) fe[key] ??= message;
+          else loose.push(message);
+        }
         setErrors(fe);
-        throw new Error(body.error || "Something went wrong.");
+        throw new Error(loose.length ? `Please check: ${loose.join("; ")}.` : body.error || "Something went wrong.");
       }
       setResult(body);
       setState("done");
@@ -261,7 +268,7 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
       </aside>
 
       <form className="rfq__form" onSubmit={submit} noValidate>
-        <input className="hp" tabIndex={-1} autoComplete="off" name="company_url" value={f.hp} onChange={set("hp")} aria-hidden="true" />
+        <input className="hp" tabIndex={-1} autoComplete="off" name="pp_x9_hidden" value={f.hp} onChange={set("hp")} aria-hidden="true" />
 
         {findChat && (
           <div className="rfq-find" role="status">

@@ -18,8 +18,11 @@ export function rateLimited(request: Request) {
   return recent.length > 8;
 }
 
-/** Likely a bot: honeypot filled, or the form was submitted implausibly fast. */
-export const looksAutomated = (hp: string, startedAt: number) => hp !== "" || Date.now() - startedAt < 2500;
+/**
+ * Likely a bot: a link typed into the hidden honeypot field, or the form sent implausibly fast.
+ * Browser autofill sometimes fills the hidden field with a real person's name or company, so plain text is not a sign of a bot.
+ */
+export const looksAutomated = (hp: string, startedAt: number) => /https?:\/\//i.test(hp) || Date.now() - startedAt < 2500;
 
 async function readText(pathname: string) {
   if (uploadMode() !== "local") {

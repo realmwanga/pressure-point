@@ -40,7 +40,7 @@ const fileSchema = z.object({
 const base = {
   draftId: z.string().regex(/^[a-z0-9-]{16,64}$/),
   startedAt: z.number().int(),
-  hp: z.string().max(0).optional().default(""), // honeypot: must stay empty
+  hp: z.string().max(500).optional().default(""), // honeypot; browsers may autofill it, so only a URL counts as a bot
   files: z.array(fileSchema).max(MAX_FILES).default([]),
 };
 
@@ -84,7 +84,7 @@ const pick = <T extends readonly string[]>(opts: T) => z.enum(opts as unknown as
 /** The phone-first shop sign-up (/join) and the shop's own "update my details" page. */
 export const joinSchema = z.object({
   startedAt: z.number().int(),
-  hp: z.string().max(0).optional().default(""),
+  hp: z.string().max(500).optional().default(""),
   token: z.string().regex(/^[A-Za-z0-9_-]{20,64}$/).optional(), // set when a shop edits its own profile
   company: s(160).min(1, "Shop name"),
   city: s(120).min(2, "Town"),

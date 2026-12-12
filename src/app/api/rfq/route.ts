@@ -15,7 +15,11 @@ export async function POST(request: Request) {
 
   const parsed = rfqSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
-    return NextResponse.json({ error: "Please check the highlighted fields.", fields: z.flattenError(parsed.error).fieldErrors }, { status: 422 });
+  {
+    const issues = parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+    console.warn("[rfq] rejected", issues);
+    return NextResponse.json({ error: "Please check the highlighted fields.", issues, fields: z.flattenError(parsed.error).fieldErrors }, { status: 422 });
+  }
   const r = parsed.data;
   if (looksAutomated(r.hp, r.startedAt)) return NextResponse.json({ ref: "PP-0000", token: "" });
 
