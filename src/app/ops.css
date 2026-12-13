@@ -605,3 +605,31 @@
   .alog__row .pill { display: none; }
   .otabs .osearch { margin-left: 0; width: 100%; }
 }
+
+/* ---------- outreach ---------- */
+.ofind { margin-top: 4px; }
+.ofind__row { display: grid; grid-template-columns: 170px 1fr 1fr auto; gap: 8px; align-items: center; }
+.ofind__err { color: var(--err); }
+.oreview-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+.osend { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.oprospects { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
+.oprospect { border: 1.5px solid var(--ink); background: #fbfaf7; padding: 18px; display: grid; gap: 14px; align-content: start; }
+.oprospect__name { margin: 0 0 4px; font-size: 20px; line-height: 1.15; }
+.oprospect__facts { display: grid; grid-template-columns: 52px 1fr; gap: 6px 10px; margin: 0; font-size: 13.5px; }
+.oprospect__facts dt { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); padding-top: 2px; }
+.oprospect__facts dd { margin: 0; overflow-wrap: anywhere; }
+.oprospect__quote { display: block; margin-top: 6px; padding: 6px 10px; border-left: 2px solid var(--rule-soft); color: var(--ink-3); font-size: 12.5px; }
+.oprospect__mail { display: grid; gap: 10px; }
+.oprospect__mail .textarea { font: inherit; font-size: 14px; line-height: 1.5; min-height: 330px; resize: vertical; }
+.oprospect__foot { white-space: pre-wrap; font-size: 12px; line-height: 1.45; color: var(--ink-3); padding: 8px 10px; background: var(--paper-2); }
+.oprospect__actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.oprospect__test { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.omark { display: flex; gap: 6px; flex-wrap: wrap; }
+.ocheck { display: flex; gap: 10px; align-items: center; font-size: 14.5px; }
+.ogrid { display: grid; gap: 10px; align-content: start; }
+.ogrid .textarea { font: inherit; font-size: 14px; line-height: 1.5; }
+@media (max-width: 760px) {
+  .ofind__row { grid-template-columns: 1fr; }
+  .oprospect__test { margin-left: 0; }
+}
+.oemail { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }

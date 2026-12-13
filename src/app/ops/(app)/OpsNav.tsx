@@ -7,6 +7,7 @@ export function OpsNav({ showOutbox }: { showOutbox: boolean }) {
   const items = [
     { href: "/ops", label: "Pipeline", on: p === "/ops" || p.startsWith("/ops/jobs") },
     { href: "/ops/shops", label: "Shops", on: p.startsWith("/ops/shops") },
+    { href: "/ops/outreach", label: "Outreach", on: p.startsWith("/ops/outreach") },
     { href: "/ops/find", label: "FIND", on: p.startsWith("/ops/find") },
     { href: "/ops/activity", label: "Activity", on: p.startsWith("/ops/activity") },
     { href: "/ops/settings", label: "Pricing", on: p.startsWith("/ops/settings") },

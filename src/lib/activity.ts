@@ -73,13 +73,13 @@ export async function activityFeed(opts: { filter?: FeedFilter; q?: string; befo
     for (const { d, ref } of msgs) items.push({ id: `m-${d.id}`, at: d.at, area: "job", who: who(d.author), what: `Drawing message: ${d.text}`, job: ref, link: `/ops/jobs/${d.jobId}` });
   }
 
-  const areas: ActivityArea[] = filter === "shops" ? ["shop"] : filter === "team" ? ["team", "settings"] : filter === "all" ? ["shop", "team", "settings"] : [];
+  const areas: ActivityArea[] = filter === "shops" ? ["shop", "outreach"] : filter === "team" ? ["team", "settings"] : filter === "all" ? ["shop", "outreach", "team", "settings"] : [];
   if (areas.length) {
     const w: SQL[] = [or(...areas.map((a) => eq(t.activity.area, a)))!];
     if (before) w.push(lt(t.activity.at, before));
     if (like) w.push(or(ilike(t.activity.message, like), ilike(t.activity.actor, like))!);
     const rows = await db.select().from(t.activity).where(and(...w)).orderBy(desc(t.activity.at)).limit(limit);
-    for (const a of rows) items.push({ id: `a-${a.id}`, at: a.at, area: a.area, who: who(a.actor), what: a.message, link: a.link ?? undefined });
+    for (const a of rows) items.push({ id: `a-${a.id}`, at: a.at, area: a.area === "outreach" ? "shop" : a.area, who: who(a.actor), what: a.message, link: a.link ?? undefined });
   }
 
   if (want("find")) {

@@ -328,7 +328,7 @@ export type FindChat = typeof findChats.$inferSelect;
  * Everything that happens outside a job: sign-ins, settings, shop sign-ups and changes.
  * Job events live in `events`; the CRM activity page merges both.
  */
-export type ActivityArea = "team" | "shop" | "settings";
+export type ActivityArea = "team" | "shop" | "settings" | "outreach";
 export const activity = pgTable(
   "activity",
   {
@@ -343,3 +343,55 @@ export const activity = pgTable(
   (t) => [index("activity_at_idx").on(t.at)],
 );
 export type Activity = typeof activity.$inferSelect;
+
+/**
+ * Cold outreach (CASL): businesses we found on the web and may email once.
+ * We only keep an address that the business itself publishes, with the page, the date and the text
+ * around it as proof (CASL "conspicuous publication"). Nothing is sent until a person approves it.
+ */
+export type ProspectKind = "shop" | "buyer";
+export type ProspectStatus = "review" | "approved" | "sent" | "replied" | "not_interested" | "bounced" | "unsubscribed" | "skipped";
+export const prospects = pgTable(
+  "prospects",
+  {
+    id: id(),
+    kind: text("kind").$type<ProspectKind>().notNull(),
+    segment: text("segment").notNull(), // "laser shop", "sign shop", "trailer manufacturer", ...
+    company: text("company").notNull(),
+    website: text("website"),
+    domain: text("domain"), // lower case, no www: used to avoid emailing one company twice
+    city: text("city"),
+    province: text("province"), // ON | MB
+    email: text("email").notNull().unique(), // lower case
+    contactName: text("contact_name"),
+    contactRole: text("contact_role"),
+    why: text("why"), // why the message is relevant to this business (CASL: relevant to their role)
+    sourceUrl: text("source_url").notNull(), // the page where the business publishes the address
+    evidence: text("evidence"), // text around the address on that page, as we saw it
+    checkedAt: timestamp("checked_at", { withTimezone: true }), // when our server confirmed the address on the page
+    search: text("search"), // the search that found it
+    hook: text("hook"), // one opening line written for this business
+    subject: text("subject"),
+    body: text("body"), // the email as approved (plain text, without the footer)
+    status: text("status").$type<ProspectStatus>().notNull().default("review"),
+    token: text("token").notNull().unique(), // unsubscribe link /u/<token>
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    sentFrom: text("sent_from"),
+    messageId: text("message_id"),
+    sendError: text("send_error"),
+    outcomeAt: timestamp("outcome_at", { withTimezone: true }),
+    note: text("note"),
+    createdAt: created(),
+  },
+  (t) => [index("prospects_status_idx").on(t.status), index("prospects_domain_idx").on(t.domain)],
+);
+export type Prospect = typeof prospects.$inferSelect;
+
+/** Addresses and domains that must never get outreach again (unsubscribes, "stop" replies, bounces, team choice). */
+export const outreachSuppress = pgTable("outreach_suppress", {
+  value: text("value").primaryKey(), // an email address or "@domain.ca"
+  reason: text("reason").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});
