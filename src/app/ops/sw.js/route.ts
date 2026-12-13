@@ -45,7 +45,7 @@ self.addEventListener("fetch", (e) => {
   }
 
   // CRM pages: always try the network first, keep a copy, fall back to the copy when offline.
-  if (req.mode === "navigate" && url.pathname.startsWith("/ops") && !url.pathname.startsWith("/ops/login")) {
+  if (req.mode === "navigate" && url.pathname.startsWith("/ops") && !url.pathname.startsWith("/ops/login") && !/\\/(csv|pdf)$/.test(url.pathname)) {
     e.respondWith(
       fetch(req).then((res) => {
         if (res.ok && !res.redirected) { const copy = res.clone(); caches.open(PAGES).then((c) => c.put(url.pathname + url.search, copy)); }

@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
 import { getDb, schema as t } from "@/db";
-import { desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import { getJob, getPricing, listJobs, listShops } from "./jobs";
 import { money } from "./money";
 import { laserSummary, rankShops, thicknessSummary } from "./shop-profile";
@@ -132,7 +132,7 @@ function tools() {
       inputSchema: z.object({ days: z.number().int().min(1).max(60).describe("How far back"), onlyUnsent: z.boolean().describe("Only chats where a request was filled in but never sent") }),
       run: async ({ days, onlyUnsent }) => {
         const db = await getDb();
-        const rows = await db.select().from(t.findChats).where(gt(t.findChats.lastAt, new Date(Date.now() - days * 864e5))).orderBy(desc(t.findChats.lastAt)).limit(40);
+        const rows = await db.select().from(t.findChats).where(and(eq(t.findChats.kind, "public"), gt(t.findChats.lastAt, new Date(Date.now() - days * 864e5)))).orderBy(desc(t.findChats.lastAt)).limit(40);
         const pick = onlyUnsent ? rows.filter((r) => r.draft && !r.rfqRef) : rows;
         return pick.length ? json(pick.map((r) => ({
           when: r.lastAt.toISOString().slice(0, 16), messages: r.turns, files: r.files, sentAs: r.rfqRef,

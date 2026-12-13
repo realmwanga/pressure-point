@@ -2,7 +2,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { checkLogin, endSession, requireOps, startSession } from "@/lib/auth";
+import { checkLogin, currentUser, endSession, requireOps, startSession } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { getPricing } from "@/lib/jobs";
 import {
   awardShop, declineShopRequest, getJob, logEvent, markOrderedManually, recordShopQuote, requestShopQuotes,
   saveQuote, savePricing, sendQuote, setStatus, upsertShop, withdrawShopRequest, type QuoteDraft,
@@ -21,12 +23,18 @@ const actor = (u: string) => `ops:${u}`;
 
 export async function loginAction(_: unknown, fd: FormData) {
   const email = str(fd, "email"), password = str(fd, "password");
-  if (!checkLogin(email, password)) return { error: "That email and password don't match." };
+  if (!checkLogin(email, password)) {
+    await logActivity("someone", "team", "login_failed", `Failed sign-in attempt for ${email.slice(0, 120) || "(no email)"}`);
+    return { error: "That email and password don't match." };
+  }
   await startSession(email);
+  await logActivity(actor(email.trim().toLowerCase()), "team", "login", "Signed in to the CRM");
   redirect(str(fd, "next").startsWith("/ops") ? str(fd, "next") : "/ops");
 }
 
 export async function logoutAction() {
+  const u = await currentUser();
+  if (u) await logActivity(actor(u), "team", "logout", "Signed out");
   await endSession();
   redirect("/ops/login");
 }
@@ -130,7 +138,7 @@ export async function internalNotesAction(jobId: string, fd: FormData) {
 /* ---------- shops ---------- */
 
 export async function saveShopAction(id: string | null, fd: FormData) {
-  await requireOps();
+  const u = await requireOps();
   const list = (k: string) => str(fd, k).split(",").map((s) => s.trim()).filter(Boolean);
   const v = {
     name: str(fd, "name"), contactName: str(fd, "contactName"), email: str(fd, "email").toLowerCase(),
@@ -143,21 +151,26 @@ export async function saveShopAction(id: string | null, fd: FormData) {
   };
   if (!v.name || !v.contactName || !v.email) throw new Error("Name, contact and email are required");
   const sid = await upsertShop(v, id ?? undefined);
+  await logActivity(actor(u), "shop", id ? "shop_edit" : "shop_add", `${id ? "Edited" : "Added"} shop ${v.name} (${v.status})`, `/ops/shops/${sid}`);
   revalidatePath("/ops/shops");
   redirect(`/ops/shops/${sid}`);
 }
 
 export async function approveShopAction(id: string) {
   const u = await requireOps();
-  await approveShop(id, actor(u));
+  const r = await approveShop(id, actor(u));
+  await logActivity(actor(u), "shop", "shop_approve", `Approved ${r.name} and sent the welcome email`, `/ops/shops/${id}`);
   revalidatePath("/ops/shops");
   redirect(`/ops/shops/${id}?approved=1`);
 }
 
 export async function shopStatusAction(id: string, fd: FormData) {
-  await requireOps();
+  const u = await requireOps();
   const st = str(fd, "status");
-  if (st === "paused" || st === "declined" || st === "applied") await setShopStatus(id, st);
+  if (st === "paused" || st === "declined" || st === "applied") {
+    const name = await setShopStatus(id, st);
+    await logActivity(actor(u), "shop", "shop_status", `Set ${name ?? "a shop"} to ${st === "applied" ? "waiting for approval" : st}`, `/ops/shops/${id}`);
+  }
   revalidatePath("/ops/shops");
   revalidatePath(`/ops/shops/${id}`);
 }
@@ -165,13 +178,23 @@ export async function shopStatusAction(id: string, fd: FormData) {
 /* ---------- settings ---------- */
 
 export async function savePricingAction(fd: FormData) {
-  await requireOps();
+  const u = await requireOps();
   const n = (k: string) => Number(str(fd, k));
-  await savePricing({
+  const before = await getPricing();
+  const next = {
     markupPct: n("markupPct"), minMarginCents: toCents(str(fd, "minMargin")), minOrderCents: toCents(str(fd, "minOrder")),
     priceStepCents: toCents(str(fd, "priceStep")), taxPct: n("taxPct"), quoteValidDays: n("quoteValidDays"),
     bufferDays: n("bufferDays"), defaultDeliveryCents: toCents(str(fd, "defaultDelivery")),
-  });
+  };
+  await savePricing(next);
+  const label: Record<keyof typeof next, [string, (x: number) => string]> = {
+    markupPct: ["markup", (x) => `${x}%`], minMarginCents: ["min margin", (x) => `$${x / 100}`], minOrderCents: ["min order", (x) => `$${x / 100}`],
+    priceStepCents: ["round to", (x) => `$${x / 100}`], taxPct: ["HST", (x) => `${x}%`], quoteValidDays: ["quote valid", (x) => `${x} days`],
+    bufferDays: ["buffer", (x) => `${x} days`], defaultDeliveryCents: ["delivery", (x) => `$${x / 100}`],
+  };
+  const changed = (Object.keys(label) as (keyof typeof next)[]).filter((k) => before[k] !== next[k])
+    .map((k) => `${label[k][0]} ${label[k][1](before[k])} → ${label[k][1](next[k])}`);
+  if (changed.length) await logActivity(actor(u), "settings", "pricing", `Changed pricing: ${changed.join(", ")}`, "/ops/settings");
   revalidatePath("/ops/settings");
 }
 
@@ -202,11 +225,13 @@ export async function reviewDrawingAction(jobId: string, designId: string, fd: F
 }
 
 export async function saveDesignerAction(fd: FormData) {
-  await requireOps();
+  const u = await requireOps();
   const email = str(fd, "email");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
   const markup = Number(str(fd, "markupPct"));
-  await saveDesigner({ name: str(fd, "name").slice(0, 120), email: email.slice(0, 200), markupPct: Number.isFinite(markup) && markup >= 0 && markup <= 100 ? markup : 10 });
+  const d = { name: str(fd, "name").slice(0, 120), email: email.slice(0, 200), markupPct: Number.isFinite(markup) && markup >= 0 && markup <= 100 ? markup : 10 };
+  await saveDesigner(d);
+  await logActivity(actor(u), "settings", "designer", `Set the designer to ${d.name || "(no name)"}${d.email ? ` <${d.email}>` : ""}, markup ${d.markupPct}%`, "/ops/settings");
   revalidatePath("/ops/settings");
 }
 

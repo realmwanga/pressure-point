@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   const hourAgo = new Date(now.getTime() - 3600_000);
   const dayStart = new Date(now.getTime() - 24 * 3600_000);
 
-  const [chat] = await db.select().from(t.findChats).where(eq(t.findChats.id, id));
+  const [chat] = await db.select().from(t.findChats).where(and(eq(t.findChats.id, id), eq(t.findChats.kind, "public")));
   if ((chat?.turns ?? 0) >= MAX_TURNS) return sorry(`We've covered a lot. To keep going, open the quote form or email ${site.email} and a person will pick it up.`);
   if (attachment && (chat?.files ?? 0) >= MAX_FILES) return sorry("That's as many files as I can look at in one chat. Add the rest on the quote form.");
 
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     .where(and(eq(t.findChats.ipHash, ipHash), gt(t.findChats.lastAt, hourAgo)));
   if (ipTurns >= MAX_PER_IP_HOUR) return sorry(`I need a short break. Try again in a little while, or email ${site.email}.`, 429);
   const [{ n: dayTurns }] = await db.select({ n: sql<number>`coalesce(sum(${t.findChats.turns}), 0)::int` }).from(t.findChats)
-    .where(gt(t.findChats.lastAt, dayStart));
+    .where(and(eq(t.findChats.kind, "public"), gt(t.findChats.lastAt, dayStart)));
   if (dayTurns >= DAILY) return sorry(`I'm very busy right now. Please use the quote form or email ${site.email}.`, 429);
 
   let result;

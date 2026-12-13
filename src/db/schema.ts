@@ -317,7 +317,29 @@ export const findChats = pgTable(
     draft: jsonb("draft").$type<FindDraft>(),
     rfqRef: text("rfq_ref"),
     page: text("page"),
+    kind: text("kind").$type<"public" | "team">().notNull().default("public"), // public = website buyers, team = back-office FIND in the CRM
+    userEmail: text("user_email"), // team chats: who asked
   },
-  (t) => [index("find_chats_last_idx").on(t.lastAt), index("find_chats_ip_idx").on(t.ipHash)],
+  (t) => [index("find_chats_last_idx").on(t.lastAt), index("find_chats_ip_idx").on(t.ipHash), index("find_chats_kind_idx").on(t.kind)],
 );
 export type FindChat = typeof findChats.$inferSelect;
+
+/**
+ * Everything that happens outside a job: sign-ins, settings, shop sign-ups and changes.
+ * Job events live in `events`; the CRM activity page merges both.
+ */
+export type ActivityArea = "team" | "shop" | "settings";
+export const activity = pgTable(
+  "activity",
+  {
+    id: id(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    actor: text("actor").notNull(), // "ops:<email>" | "shop:<name>" | "system" | "someone"
+    area: text("area").$type<ActivityArea>().notNull(),
+    kind: text("kind").notNull(),
+    message: text("message").notNull(),
+    link: text("link"), // CRM path, e.g. /ops/shops/<id>
+  },
+  (t) => [index("activity_at_idx").on(t.at)],
+);
+export type Activity = typeof activity.$inferSelect;

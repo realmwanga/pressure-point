@@ -526,7 +526,7 @@
 .find__msg--user .find__text { border-color: var(--navy); }
 .find__dots::after { content: "…"; animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: 0.2; } }
-.find__bar { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 12px; border-top: 1.5px solid var(--ink); background: #fff; align-items: end; }
+.find__bar { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 12px; border-top: 1.5px solid var(--ink); background: #fff; align-items: end; }
 .find__bar .textarea { min-height: 52px; }
 
 /* Customer chats with FIND */
@@ -583,3 +583,25 @@
 .dprice div { border-top: 2px solid var(--navy, #02192b); padding-top: 6px; }
 .dprice span { display: block; font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3, #6b7680); }
 .dprice b { font-size: 18px; }
+
+/* tabs + paging (FIND chats, activity) */
+.otabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 18px; }
+.otabs a { padding: 7px 12px; border: 1px solid var(--rule-soft); background: #fff; color: var(--ink-2, var(--ink)); text-decoration: none; font-size: 14px; }
+.otabs a[aria-current="page"] { background: var(--navy, #02192b); border-color: var(--navy, #02192b); color: #fff; }
+.otabs .osearch { margin-left: auto; }
+.opager { display: flex; justify-content: space-between; margin: 22px 0 8px; }
+
+/* activity log */
+.alog { margin-bottom: 26px; }
+.alog__list { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--rule-soft); }
+.alog__row { display: grid; grid-template-columns: 74px 92px 1fr auto; gap: 12px; align-items: baseline; padding: 10px 14px; border-top: 1px solid var(--rule-soft); }
+.alog__row:first-child { border-top: 0; }
+.alog__time { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+.alog__row .pill { justify-self: start; }
+.alog__what { min-width: 0; overflow-wrap: anywhere; }
+.alog__text { display: block; color: var(--ink-2, var(--ink)); font-size: 14.5px; margin-top: 2px; }
+@media (max-width: 640px) {
+  .alog__row { grid-template-columns: 60px 1fr auto; }
+  .alog__row .pill { display: none; }
+  .otabs .osearch { margin-left: 0; width: 100%; }
+}

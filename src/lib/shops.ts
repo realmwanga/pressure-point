@@ -4,6 +4,7 @@ import { getDb, schema as t } from "@/db";
 import type { Shop } from "@/db/schema";
 import { newId, newToken } from "./ids";
 import { baseUrl, logEvent } from "./jobs";
+import { logActivity } from "./activity";
 import { esc, layout, sendSafe, table, team } from "./mail";
 import type { JoinInput } from "./schemas";
 import { laserSummary, smsHref, thicknessSummary } from "./shop-profile";
@@ -50,6 +51,7 @@ export async function createShopFromJoin(v: JoinInput) {
     token = newToken();
     await db.insert(t.shops).values({ ...fields, id, token, status: "applied", agreedAt: new Date() });
   }
+  await logActivity(`shop:${v.company}`, "shop", "shop_signup", existing ? `Signed up again from ${v.city} (updated their application)` : `Signed up from ${v.city}, contact ${v.contactName}`, `/ops/shops/${id}`);
   const origin = await baseUrl();
   await sendSafe({
     to: team(),
@@ -92,6 +94,7 @@ export async function updateShopFromJoin(token: string, v: JoinInput) {
   const { processes, ...fields } = profileFields(v);
   // Ops may have added processes by hand; keep them.
   await db.update(t.shops).set({ ...fields, processes: [...new Set([...shop.processes, ...processes])] }).where(eq(t.shops.id, shop.id));
+  await logActivity(`shop:${v.company}`, "shop", "shop_profile", "Updated their shop profile", `/ops/shops/${shop.id}`);
   return shop.id;
 }
 
@@ -134,12 +137,13 @@ export async function approveShop(id: string, actor: string) {
     text: welcomeText(shop, url),
   });
   void actor;
-  return { url, sms: smsHref(shop.phone, welcomeText(shop, url)) };
+  return { name: shop.name, url, sms: smsHref(shop.phone, welcomeText(shop, url)) };
 }
 
 export async function setShopStatus(id: string, status: "applied" | "paused" | "declined") {
   const db = await getDb();
-  await db.update(t.shops).set({ status }).where(eq(t.shops.id, id));
+  const [row] = await db.update(t.shops).set({ status }).where(eq(t.shops.id, id)).returning({ name: t.shops.name });
+  return row?.name ?? null;
 }
 
 /* ---------------- the shop's own page ---------------- */
@@ -174,6 +178,7 @@ export async function setAvailability(token: string, available: boolean) {
   const shop = await db.query.shops.findFirst({ where: eq(t.shops.token, token) });
   if (!shop || shop.available === available) return;
   await db.update(t.shops).set({ available, availableAt: new Date() }).where(eq(t.shops.id, shop.id));
+  await logActivity(`shop:${shop.name}`, "shop", "shop_available", available ? "Taking work again" : "Busy, paused new jobs", `/ops/shops/${shop.id}`);
   const origin = await baseUrl();
   await sendSafe({
     to: team(),

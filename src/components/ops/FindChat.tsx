@@ -10,7 +10,10 @@ const STARTERS = [
   "Draft a text to the shop chasing the price on the newest job.",
 ];
 
+const newChatId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
 export function FindChat() {
+  const [chatId, setChatId] = useState(newChatId);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,7 +28,7 @@ export function FindChat() {
     setText("");
     setBusy(true);
     try {
-      const res = await fetch("/api/find", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next }) });
+      const res = await fetch("/api/find", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: chatId, messages: next }) });
       const body = await res.json().catch(() => ({}));
       setTurns([...next, { role: "assistant", text: body.reply ?? body.error ?? "Something went wrong." }]);
     } catch {
@@ -57,6 +60,7 @@ export function FindChat() {
         <textarea className="textarea" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask about jobs, shops, quotes… or ask for a draft text"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(text); } }} />
         <button className="obtn obtn--accent" disabled={busy || !text.trim()}>Ask</button>
+        {turns.length > 0 && <button type="button" className="mini-link" disabled={busy} onClick={() => { setTurns([]); setChatId(newChatId()); }}>New chat</button>}
       </form>
     </div>
   );
