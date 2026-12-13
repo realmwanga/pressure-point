@@ -328,7 +328,7 @@ export async function findProspects(target: Target, want = 8, by = "system"): Pr
         await db.insert(t.prospects).values({
           id: newId(), kind: target.kind, segment: target.segment, company: b.company.slice(0, 200),
           website: b.website || null, domain, city: b.city || target.area.city, province: target.area.province,
-          email, contactName: b.contactName || null, contactRole: b.contactRole || null, why: b.why.slice(0, 400),
+          email, contactName: b.contactName || null, contactRole: b.contactRole || null, phone: b.phone?.trim().slice(0, 40) || null, why: b.why.slice(0, 400),
           sourceUrl: b.sourceUrl, evidence: page.evidence.slice(0, 600), checkedAt: new Date(),
           search: `${target.segment} · ${target.area.city}, ${target.area.province} (${by})`,
           hook: b.hook.slice(0, 300), token: newToken(),

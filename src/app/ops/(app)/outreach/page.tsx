@@ -117,7 +117,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
                   {rows.map((p) => (
                     <tr key={p.id}>
                       <td><b>{p.company}</b><div className="small muted">{p.segment} · {p.city}, {p.province}</div></td>
-                      <td className="oemail small">{p.email}</td>
+                      <td className="oemail small">{p.email}{p.phone && <div><a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></div>}</td>
                       <td>{p.subject}{p.sendError && <div className="small ofind__err">Last try failed: {p.sendError}</div>}</td>
                       <td className="small">{date(p.reviewedAt)} · {p.reviewedBy?.split("@")[0]}</td>
                       <td className="tright"><form action={backToReviewAction}><input type="hidden" name="id" value={p.id} /><button className="obtn obtn--ghost obtn--xs">Back to review</button></form></td>
@@ -141,7 +141,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
               <tbody>
                 {rows.map((p) => (
                   <tr key={p.id}>
-                    <td><b>{p.company}</b><div className="small muted">{p.kind === "shop" ? "Shop" : "Buyer"} · {p.segment} · {p.city}, {p.province} · <span className="oemail">{p.email}</span></div></td>
+                    <td><b>{p.company}</b><div className="small muted">{p.kind === "shop" ? "Shop" : "Buyer"} · {p.segment} · {p.city}, {p.province} · <span className="oemail">{p.email}</span>{p.phone && <> · <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></>}</div></td>
                     <td className="small">{date(p.sentAt)}</td>
                     <td>
                       <span className={`pill ${PILL[p.status] ?? ""}`}>{STATUS_LABEL[p.status]}</span>
@@ -223,6 +223,7 @@ function ReviewCard({ p, draft, foot }: { p: Prospect; draft: { subject: string;
       </header>
       <dl className="oprospect__facts">
         <dt>To</dt><dd><span className="oemail">{p.email}</span>{p.contactName && ` · ${p.contactName}`}{p.contactRole && ` (${p.contactRole})`}</dd>
+        {p.phone && <><dt>Phone</dt><dd><a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a> <span className="small muted">(call instead of emailing, or before)</span></dd></>}
         <dt>Fit</dt><dd>{p.why}</dd>
         <dt>Proof</dt>
         <dd>

@@ -365,6 +365,7 @@ export const prospects = pgTable(
     email: text("email").notNull().unique(), // lower case
     contactName: text("contact_name"),
     contactRole: text("contact_role"),
+    phone: text("phone"), // main business phone as published on their site (for Jake's call list)
     why: text("why"), // why the message is relevant to this business (CASL: relevant to their role)
     sourceUrl: text("source_url").notNull(), // the page where the business publishes the address
     evidence: text("evidence"), // text around the address on that page, as we saw it

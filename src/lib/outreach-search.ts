@@ -17,6 +17,7 @@ const Business = z.object({
   sourceUrl: z.string(),
   contactName: z.string(),
   contactRole: z.string(),
+  phone: z.string(),
   why: z.string(),
   hook: z.string(),
 });
@@ -37,7 +38,7 @@ const SAVE_TOOL: Anthropic.Beta.BetaTool = {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["company", "website", "city", "email", "sourceUrl", "contactName", "contactRole", "why", "hook"],
+          required: ["company", "website", "city", "email", "sourceUrl", "contactName", "contactRole", "phone", "why", "hook"],
           properties: {
             company: { type: "string", description: "Business name as it appears on its site" },
             website: { type: "string", description: "Home page URL" },
@@ -46,6 +47,7 @@ const SAVE_TOOL: Anthropic.Beta.BetaTool = {
             sourceUrl: { type: "string", description: "Full URL of the page on the business's own site where that address is shown" },
             contactName: { type: "string", description: "Person the address belongs to if the page says so, else empty" },
             contactRole: { type: "string", description: "That person's role if shown (owner, purchasing, sales), else empty" },
+            phone: { type: "string", description: "Main business phone number as shown on their own site, else empty" },
             why: { type: "string", description: "One line: what on their site shows they fit (equipment, products, services)" },
             hook: { type: "string", description: "The opening line of our email, see the rules" },
           },
@@ -71,9 +73,10 @@ Rules, all of them:
 5. ${shop
     ? "It must clearly cut with its own laser (says laser cutting, fibre laser, CNC laser, names a laser machine). Skip brokers and online instant-quote services (e.g. SendCutSend, Xometry, OSH Cut), steel service centres owned by large national chains, and companies with more than about 300 staff."
     : "It must plausibly buy flat laser-cut metal parts and is unlikely to own a laser (if its site advertises in-house laser cutting, leave it out). Skip national chains, distributors that only resell, and companies with more than about 500 staff."}
-6. Skip anything on this list of domains we already know: ${exclude.length ? exclude.join(", ") : "(none yet)"}.
-7. why: one plain line with the fact from their site that makes them a fit.
-8. hook: the first line of our email to them. One sentence, at most 22 words, plain Canadian English, about something specific and true on their site (a product line, a machine, a kind of work, their town). No flattery ("impressive", "love your"), no questions, no exclamation marks, no claims you can't see on the site. Example: "I saw that you build custom steel trailers and decks in Steinbach."
+6. Also copy the main business phone number shown on their site (we may call them), or leave it empty.
+7. Skip anything on this list of domains we already know: ${exclude.length ? exclude.join(", ") : "(none yet)"}.
+8. why: one plain line with the fact from their site that makes them a fit.
+9. hook: the first line of our email to them. One sentence, at most 22 words, plain Canadian English, about something specific and true on their site (a product line, a machine, a kind of work, their town). No flattery ("impressive", "love your"), no questions, no exclamation marks, no claims you can't see on the site. Example: "I saw that you build custom steel trailers and decks in Steinbach."
 
 Quality matters more than count: ${want} good ones beats ${want * 2} weak ones. Search efficiently. When done, call save_businesses once.`;
 }
