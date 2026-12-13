@@ -102,7 +102,7 @@ export default async function ShopJob({ params, searchParams }: { params: Promis
               {links.map((l) => <a key={l.id} href={l.url} className="jobrow" style={{ marginTop: 6 }}><div><b style={{ fontSize: 15 }}>{l.name}</b><span>{l.size}</span></div><i>↓</i></a>)}
             </details>
           )}
-          <a href={`/s/${token}/pdf`} className="jobrow" style={{ marginTop: 6 }}><div><b style={{ fontSize: 15 }}>{awarded ? "Purchase order" : "Job sheet"} (PDF)</b><span>To print or keep</span></div><i>↓</i></a>
+          <a href={`/s/${token}/pdf`} className="jobrow" style={{ marginTop: 6 }}><div><b style={{ fontSize: 15 }}>Print job details (PDF)</b><span>{awarded ? "Purchase order, " : ""}every part and drawing in one file</span></div><i>↓</i></a>
           {(job.certifications.length > 0 || job.nda) && (
             <p className="sx-note">{job.nda && <b>Confidential drawings. </b>}{job.certifications.length > 0 && `Paperwork needed: ${job.certifications.join(", ")}.`}</p>
           )}

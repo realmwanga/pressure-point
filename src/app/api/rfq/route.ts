@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb, schema as t } from "@/db";
 import { looksAutomated, rateLimited, resolveFiles } from "@/lib/intake";
 import { baseUrl, createJob } from "@/lib/jobs";
+import { autoBrief } from "@/lib/designs";
 import { esc, layout, sendSafe, table, team } from "@/lib/mail";
 import { fmtMm } from "@/lib/dxf";
 import { rfqSchema } from "@/lib/schemas";
@@ -44,6 +45,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `We couldn't save your RFQ. Please email it to ${site.email}.` }, { status: 500 });
   }
 
+  if (r.noDrawing) {
+    try {
+      await autoBrief(job.jobId);
+    } catch (e) {
+      console.error("[rfq] could not brief the designer", e);
+    }
+  }
+
   if (r.findChat) {
     try {
       const db = await getDb();
@@ -81,7 +90,7 @@ export async function POST(request: Request) {
       subject: `We have your RFQ (${job.ref})`,
       html: layout({
         heading: "Thanks, we have your RFQ.",
-        intro: `Hi ${esc(r.name.split(" ")[0])}, request <strong>${esc(job.ref)}</strong> is in. ${r.noDrawing ? "Our designer will draw the part and send it to you to check. Once you approve the drawing, you'll have one firm quote in ${esc(site.quoteTurnaround)}." : `We'll check your files, get it priced by the right shop and send you one firm quote in ${esc(site.quoteTurnaround)}.`}${r.nda ? " You asked for an NDA, so we'll send that first." : ""}`,
+        intro: `Hi ${esc(r.name.split(" ")[0])}, request <strong>${esc(job.ref)}</strong> is in. ${r.noDrawing ? "Our SolidWorks designer will look at what you sent and we'll email you a price for the drawing. You pay us for it, you check the drawing before anything is cut, and once you approve it you'll have a firm quote for the cutting in ${esc(site.quoteTurnaround)}." : `We'll check your files, get it priced by the right shop and send you one firm quote in ${esc(site.quoteTurnaround)}.`}${r.nda ? " You asked for an NDA, so we'll send that first." : ""}`,
         body: table([["Reference", esc(job.ref)], ["Parts", esc(partsText)], ["Needed", esc(due)]]),
         cta: { href: `${origin}/t/${job.token}`, label: "Track this request" },
       }),

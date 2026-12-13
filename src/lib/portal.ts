@@ -25,8 +25,8 @@ export async function trackingByToken(token: string) {
     db.query.events.findMany({ where: and(eq(t.events.jobId, job.id), eq(t.events.customerVisible, true)), orderBy: desc(t.events.at) }),
     db.query.designs.findMany({ where: eq(t.designs.jobId, job.id), orderBy: desc(t.designs.n) }),
   ]);
-  // The customer only sees drawing rounds that were sent to them.
-  const shown = rounds.filter((r) => ["customer", "approved", "changes"].includes(r.status));
+  // The customer sees the latest drawing round (its price, then the drawing). Rounds the team sent back stay internal.
+  const shown = rounds.filter((r) => r.status !== "redo");
   return { job, customer: customer!, parts, files, quote: quotes[0] ?? null, events, drew: job.status === "drawing" || rounds.length > 0, drawing: shown[0] ?? null };
 }
 

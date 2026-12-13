@@ -12,7 +12,7 @@ import { eq } from "drizzle-orm";
 import { toCents } from "@/lib/money";
 import { approveShop, setShopStatus } from "@/lib/shops";
 import type { JobStatus, ShopStatus } from "@/db/schema";
-import { saveDesigner, sendBrief, sendDrawingBack, sendDrawingToCustomer, setNeedsDrawing } from "@/lib/designs";
+import { markDrawingPaid, postDesignMessage, saveDesigner, sendBrief, sendDrawingBack, sendDrawingToCustomer, setNeedsDrawing, startDrawing } from "@/lib/designs";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const actor = (u: string) => `ops:${u}`;
@@ -205,6 +205,27 @@ export async function saveDesignerAction(fd: FormData) {
   await requireOps();
   const email = str(fd, "email");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
-  await saveDesigner({ name: str(fd, "name").slice(0, 120), email: email.slice(0, 200) });
+  const markup = Number(str(fd, "markupPct"));
+  await saveDesigner({ name: str(fd, "name").slice(0, 120), email: email.slice(0, 200), markupPct: Number.isFinite(markup) && markup >= 0 && markup <= 100 ? markup : 10 });
   revalidatePath("/ops/settings");
+}
+
+export async function startDrawingAction(jobId: string, designId: string, fd: FormData) {
+  const u = await requireOps();
+  await startDrawing(designId, str(fd, "paid") === "yes", actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function drawingPaidAction(jobId: string, designId: string) {
+  const u = await requireOps();
+  await markDrawingPaid(designId, actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function teamDesignMessageAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  const text = str(fd, "text").slice(0, 3000);
+  if (!text) return;
+  await postDesignMessage(jobId, `team:${u}`, text);
+  revalidatePath(`/ops/jobs/${jobId}`);
 }

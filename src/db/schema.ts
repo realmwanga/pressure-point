@@ -224,7 +224,12 @@ export const events = pgTable(
  * brief to the designer, drawing back, team check, customer approval or changes (which starts the next round).
  */
 export type DesignFile = { name: string; pathname: string; size: number; ext: string; dxf: DxfInfo | null };
-export type DesignStatus = "drawing" | "review" | "customer" | "approved" | "changes" | "redo" | "cancelled";
+/**
+ * quote: designer is pricing the drawing · quoted: our price is with the customer · accepted: customer said yes, waiting on payment
+ * declined: customer said no · drawing: designer is drawing · review: team checks · customer: customer checks the drawing
+ * approved / changes (customer) · redo (team sent back) · cancelled
+ */
+export type DesignStatus = "quote" | "quoted" | "accepted" | "declined" | "drawing" | "review" | "customer" | "approved" | "changes" | "redo" | "cancelled";
 export const designs = pgTable(
   "designs",
   {
@@ -242,6 +247,17 @@ export const designs = pgTable(
     teamNote: text("team_note"), // sent to the customer with the drawing, or to the designer when sent back
     customerComment: text("customer_comment"),
     approvedName: text("approved_name"),
+    // the drawing service is paid: the designer prices it, we add our markup, the customer pays us
+    designerCents: integer("designer_cents"), // what the designer charges us
+    priceCents: integer("price_cents"), // what we charge the customer, before tax
+    taxCents: integer("tax_cents"),
+    leadDays: integer("lead_days"), // business days to draw it
+    quoteNote: text("quote_note"),
+    quotedAt: timestamp("quoted_at", { withTimezone: true }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedName: text("accepted_name"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
     createdBy: text("created_by"),
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
     drawnAt: timestamp("drawn_at", { withTimezone: true }),
@@ -252,6 +268,20 @@ export const designs = pgTable(
   (t) => [index("designs_job_idx").on(t.jobId)],
 );
 export type Design = typeof designs.$inferSelect;
+
+/** Messages between the customer and the designer about a drawing. They go through us: neither side sees the other's contact details. */
+export const designMessages = pgTable(
+  "design_messages",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    author: text("author").notNull(), // "customer" | "designer" | "team:<email>"
+    text: text("text").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("design_messages_job_idx").on(t.jobId)],
+);
+export type DesignMessage = typeof designMessages.$inferSelect;
 
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),

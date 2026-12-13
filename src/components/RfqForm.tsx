@@ -224,7 +224,7 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
         <h2 className="h2">Thanks{f.name ? `, ${f.name.split(" ")[0]}` : ""}. It&rsquo;s with us.</h2>
         <p className="lead">
           A confirmation is on its way to <strong>{f.email}</strong>. We&rsquo;ll get your parts priced by the right shop and send one firm
-          quote in {site.quoteTurnaround}{start === "describe" ? ", counted from when you approve the drawing we make for you" : ""}.{f.nda && " We'll send the NDA first, as you asked."}
+          quote in {site.quoteTurnaround}{start === "describe" ? ", counted from when you approve your drawing. First, our SolidWorks designer will look at what you sent and we'll email you a price for the drawing" : ""}.{f.nda && " We'll send the NDA first, as you asked."}
         </p>
         <ol className="rfq-next">
           <li><span>20</span> We check your files and match the job to a shop</li>
@@ -286,14 +286,14 @@ export function RfqForm({ mode }: { mode: UploadMode }) {
             <b>I have a file</b><span>DXF, CAD, PDF drawing or a photo</span>
           </button>
           <button type="button" role="radio" aria-checked={start === "describe"} className={`rfq-start__opt${start === "describe" ? " on" : ""}`} onClick={() => setStart("describe")}>
-            <b>No file yet</b><span>Just tell us what you need</span>
+            <b>No file yet</b><span>Get a drawing made by our SolidWorks designer</span>
           </button>
         </div>
 
         {start === "describe" ? (
           <fieldset className="fs" id="s-files">
             <legend><span>01</span> What you need</legend>
-            <p className="fs__intro">Describe the part in your own words. We&rsquo;ll read it, ask any questions, and tell you what we need to quote it. Not sure what to say? <button type="button" className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent("find:open"))}>Ask FIND</button>.</p>
+            <p className="fs__intro">Describe the part and add a sketch or photo if you have one. Our SolidWorks designer reviews it and we email you a price for the drawing. You pay us, the designer draws it, and you approve the drawing before anything is cut. Then we quote the cutting. Not sure what to say? <button type="button" className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent("find:open"))}>Ask FIND</button>.</p>
             <label className="field">
               <span>Describe the part <span className="req">*</span></span>
               <textarea id="f-desc-text" className="textarea" rows={5} value={desc.text} onChange={(e) => setDesc((d) => ({ ...d, text: e.target.value }))}

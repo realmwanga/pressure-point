@@ -1,7 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { acceptQuote, declineQuote } from "@/lib/jobs";
-import { approveDrawing, requestDrawingChanges } from "@/lib/designs";
+import { acceptDrawingQuote, approveDrawing, declineDrawingQuote, designByApprovalToken, designByDesignerToken, postDesignMessage, requestDrawingChanges, submitDrawingQuote } from "@/lib/designs";
+import { toCents } from "@/lib/money";
 
 /**
  * Actions for the no-login pages. The token in the URL is the only credential,
@@ -59,4 +60,56 @@ export async function drawingChangesAction(token: string, fd: FormData) {
     back(`/approve/${token}`, (e as Error).message);
   }
   back(`/approve/${token}`);
+}
+
+export async function acceptDrawingQuoteAction(token: string, fd: FormData) {
+  if (!TOKEN.test(token)) return;
+  const name = str(fd, "name", 120);
+  if (!name) back(`/approve/${token}`, "Please type your name to accept.");
+  try {
+    await acceptDrawingQuote(token, name);
+  } catch (e) {
+    back(`/approve/${token}`, (e as Error).message);
+  }
+  back(`/approve/${token}`);
+}
+
+export async function declineDrawingQuoteAction(token: string, fd: FormData) {
+  if (!TOKEN.test(token)) return;
+  await declineDrawingQuote(token, str(fd, "reason"));
+  back(`/approve/${token}`);
+}
+
+export async function customerDesignMessageAction(token: string, fd: FormData) {
+  if (!TOKEN.test(token)) return;
+  const text = str(fd, "text", 3000);
+  const found = await designByApprovalToken(token);
+  if (!found || !text) back(`/approve/${token}#messages`);
+  await postDesignMessage(found!.design.jobId, "customer", text);
+  back(`/approve/${token}#messages`);
+}
+
+/* ---------- designer ---------- */
+
+export async function designerQuoteAction(token: string, fd: FormData) {
+  if (!TOKEN.test(token)) return;
+  const cents = toCents(str(fd, "price", 20));
+  const days = Number(str(fd, "days", 4));
+  if (!Number.isFinite(cents) || cents <= 0) back(`/d/${token}`, "Please enter your price in dollars.");
+  if (!Number.isInteger(days) || days < 1 || days > 60) back(`/d/${token}`, "Please enter the business days you need (1 to 60).");
+  try {
+    await submitDrawingQuote(token, { designerCents: cents, leadDays: days, note: str(fd, "note", 1000) });
+  } catch (e) {
+    back(`/d/${token}`, (e as Error).message);
+  }
+  back(`/d/${token}`);
+}
+
+export async function designerMessageAction(token: string, fd: FormData) {
+  if (!TOKEN.test(token)) return;
+  const text = str(fd, "text", 3000);
+  const found = await designByDesignerToken(token);
+  if (!found || !text) back(`/d/${token}#messages`);
+  await postDesignMessage(found!.design.jobId, "designer", text);
+  back(`/d/${token}#messages`);
 }

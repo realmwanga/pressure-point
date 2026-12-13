@@ -56,9 +56,10 @@ export default async function Settings() {
         <aside className="jside" style={{ marginTop: 0 }}>
           <form action={saveDesignerAction} className="card" id="designer">
             <span className="olabel">Designer</span>
-            <p className="small muted" style={{ margin: 0 }}>Gets the brief when an RFQ comes in without a drawing, and uploads the drawing from a private link. No login.</p>
+            <p className="small muted" style={{ margin: 0 }}>Gets the brief automatically when an RFQ comes in without a drawing, prices it, and uploads the drawing from a private link. No login. The customer pays us the designer&rsquo;s price plus the markup below.</p>
             <label className="field"><span>Name</span><input name="name" className="input" defaultValue={designer.name} /></label>
             <label className="field"><span>Email</span><input name="email" type="email" className="input" defaultValue={designer.email} /></label>
+            <label className="field"><span>Our markup on drawings %</span><input name="markupPct" className="input" inputMode="decimal" defaultValue={designer.markupPct} /></label>
             <button className="obtn obtn--ghost obtn--xs">Save designer</button>
           </form>
           <div className="card">

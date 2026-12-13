@@ -101,17 +101,27 @@ export function ProgressPdf({ job, customer, parts, files, quote, events, drew, 
   );
 }
 
-/* ---------- shop job sheet / purchase order (blind: no customer details) ---------- */
+/* ---------- shop job packet / purchase order (blind: no customer details) ---------- */
 
-export function ShopSheetPdf({ req, shop, job, parts, files }: {
+const mmOf = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(2)} m` : `${Math.round(v)} mm`);
+
+/**
+ * Everything a shop needs to run the job, in one document to print: the order, every part on its own page
+ * with a large drawing and its numbers, and (appended by the route) the job's PDF drawings and photos.
+ */
+export function ShopSheetPdf({ req, shop, job, parts, files, attached = [], skipped = [] }: {
   req: ShopRequest; shop: Shop; job: { ref: string; status: string; requiredBy: string | null; certifications: string[]; nda: boolean; delivery: string }; parts: Part[]; files: FileRow[];
+  attached?: string[]; skipped?: string[];
 }) {
   const po = req.status === "awarded";
   const f = fileOf(files);
   const shipBy = job.requiredBy ? addDays(job.requiredBy, -2) : null;
+  const qty = parts.reduce((t, p) => t + p.quantity, 0);
+  const runCut = parts.reduce((t, p) => t + (f(p)?.dxf?.cutLength ?? 0) * p.quantity, 0);
+  const runPierce = parts.reduce((t, p) => t + (f(p)?.dxf?.pierces ?? 0) * p.quantity, 0);
   return (
-    <Doc kind={po ? "Purchase order" : "Request for quote"} number={job.ref} title={po ? `Purchase order for ${shop.name}` : `Can you quote ${job.ref}?`} audience={`For ${shop.name}`}
-      meta={[po ? `Issued ${fmtDay(req.respondedAt ?? req.sentAt)}` : `Sent ${fmtDay(req.sentAt)}`, req.respondBy && !po ? `Price needed by ${fmtDay(req.respondBy)}` : ""]}>
+    <Doc kind={po ? "Purchase order · job packet" : "Job packet"} number={job.ref} title={po ? `Purchase order for ${shop.name}` : `Job details: ${job.ref}`} audience={`For ${shop.name}`}
+      meta={[po ? `Issued ${fmtDay(req.respondedAt ?? req.sentAt)}` : `Sent ${fmtDay(req.sentAt)}`, req.respondBy && !po ? `Price needed by ${fmtDay(req.respondBy)}` : "", `Printed ${fmtStamp(new Date())}`]}>
       <View style={s.sec}>
         <Facts items={[
           ["Shop", <View><Text style={{ fontWeight: 700, marginTop: 2 }}>{shop.name}</Text><Text>{shop.contactName}</Text>{shop.city ? <Text style={s.muted}>{shop.city}</Text> : null}</View>],
@@ -119,22 +129,61 @@ export function ShopSheetPdf({ req, shop, job, parts, files }: {
           [po ? "PO amount" : "Your price", req.totalCents != null ? `${money(req.totalCents)}${shop.hstNumber ? " + HST" : ""}` : "Not priced yet"],
           ["Lead time", req.leadDays ? `${req.leadDays} working days` : ""],
           ["Delivery", job.delivery === "pickup" ? "Customer picks up from you" : "We book the pickup"],
-          ["Paperwork", job.certifications.length ? job.certifications.join(", ") : ""],
+          ["Paperwork", job.certifications.length ? job.certifications.join(", ") : "None"],
+          ["Whole job", `${parts.length} part${parts.length === 1 ? "" : "s"} · ${qty.toLocaleString()} pcs`],
+          ["Total cut", runCut ? mmOf(runCut) : ""],
+          ["Total pierces", runPierce ? runPierce.toLocaleString() : ""],
         ]} />
       </View>
       {job.nda ? <Text style={s.note}>Confidential drawings. Do not share or reuse.</Text> : null}
-      {req.message ? <Text style={s.note}>{req.message}</Text> : null}
+      {req.message ? <Text style={s.note}>From {site.shortName}: {req.message}</Text> : null}
+      {req.shopNotes ? <Text style={[s.note, { backgroundColor: "#eef2f6" }]}>Your notes: {req.shopNotes}</Text> : null}
       <Section title={`Parts · ${parts.length}`}>
-        <Table cols={[{ h: "Part", w: 20, mono: true }, { h: "Material and edge", w: 48 }, { h: "Qty", w: 12, align: "right" }, { h: "Size", w: 20, align: "right" }]}
-          rows={parts.map((p) => { const d = f(p)?.dxf; return [`${job.ref}-P${p.idx}`, spec(p), p.quantity.toLocaleString(), d ? `${Math.round(d.width)} × ${Math.round(d.height)} mm` : ""]; })} />
-        {parts.map((p) => { const d = f(p)?.dxf; return d ? <PartDrawing key={p.id} dxf={d} label={`${job.ref}-P${p.idx} · ${p.quantity.toLocaleString()} pcs`} height={120} /> : null; })}
+        <Table cols={[{ h: "Part", w: 18, mono: true }, { h: "Material, thickness, edge", w: 42 }, { h: "Qty", w: 10, align: "right" }, { h: "Size", w: 18, align: "right" }, { h: "Page", w: 12, align: "right" }]}
+          rows={parts.map((p, i) => { const d = f(p)?.dxf; return [`${job.ref}-P${p.idx}`, spec(p), p.quantity.toLocaleString(), d ? `${Math.round(d.width)} × ${Math.round(d.height)} mm` : "See file", String(i + 2)]; })} />
       </Section>
       <Section title={po ? "This order" : "How to quote"} wrap={false}>
         {(po
-          ? ["This document is our purchase order for the parts above at the price shown.", "Cut 1:1 from the job files. Mark progress from the job link so we can keep our customer posted.", "We pay within 7 days of pickup. No invoice needed: we send you a self-bill statement."]
+          ? ["This document is our purchase order for the parts listed at the price shown.", "Cut 1:1 from the job files. Mark progress from the job link so we can keep our customer posted.", "We pay within 7 days of pickup. No invoice needed: we send you a self-bill statement.", "Please don't contact the end customer. All questions go through Pressure Point."]
           : [...shopTerms, "Reply with one total price for the whole job and your lead time, from the job link or by text."]
         ).map((t) => <Text key={t} style={{ marginBottom: 3, color: C.ink2 }}>·  {t}</Text>)}
       </Section>
+      {(attached.length > 0 || skipped.length > 0) && (
+        <Section title="Also in this packet" wrap={false}>
+          {attached.map((n) => <Text key={n} style={{ fontFamily: "Mono", fontSize: 8.5 }}>{n} (at the back)</Text>)}
+          {skipped.map((n) => <Text key={n} style={{ fontFamily: "Mono", fontSize: 8.5, color: C.ink3 }}>{n}: download from the job link</Text>)}
+        </Section>
+      )}
+
+      {parts.map((p) => {
+        const file = f(p);
+        const d = file?.dxf;
+        return (
+          <View key={p.id} break>
+            <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-end", borderBottomWidth: 1.5, borderBottomColor: C.navy, paddingBottom: 6 }]}>
+              <View>
+                <Text style={s.label}>Part {p.idx} of {parts.length}</Text>
+                <Text style={{ fontFamily: "Mono", fontSize: 16, fontWeight: 600, marginTop: 2 }}>{job.ref}-P{p.idx}</Text>
+              </View>
+              <Text style={{ fontSize: 20, fontWeight: 700 }}>{p.quantity.toLocaleString()} pcs</Text>
+            </View>
+            <Facts cols={4} items={[
+              ["Material", p.material ?? ""],
+              ["Thickness", p.thickness ?? ""],
+              ["Edge", p.finish ?? ""],
+              ["Also quote", p.breaks ?? ""],
+              ["Size", d ? `${mmOf(d.width)} × ${mmOf(d.height)}` : ""],
+              ["Size (in)", d ? `${(d.width / 25.4).toFixed(2)} × ${(d.height / 25.4).toFixed(2)} in` : ""],
+              ["Cut / piece", d ? mmOf(d.cutLength) : ""],
+              ["Pierces / piece", d ? String(d.pierces) : ""],
+              ["Cut / run", d ? mmOf(d.cutLength * p.quantity) : ""],
+              ["Pierces / run", d ? (d.pierces * p.quantity).toLocaleString() : ""],
+              ["File", file ? `${job.ref}-P${p.idx}.${file.ext}` : "No file"],
+            ]} />
+            {d ? <PartDrawing dxf={d} height={400} /> : <Text style={[s.note, { marginTop: 16 }]}>{file ? `The drawing for this part is a ${file.ext.toUpperCase()} file${file.ext === "pdf" ? ", included at the back of this packet" : ": download it from the job link"}.` : "No drawing for this part yet."}</Text>}
+          </View>
+        );
+      })}
     </Doc>
   );
 }
@@ -159,42 +208,60 @@ export function BriefPdf({ d, job, parts, files }: { d: Design; job: Job; parts:
         </Section>
       )}
       <Section title="Send back" wrap={false}>
-        {["A DXF for each part, drawn 1:1. Say mm or inches.", "Outer profile and holes only on the cut layer. No title block or dimensions in the DXF.", "A PDF with dimensions, so the customer can check it.", "Upload from the link in the brief email. The team checks it, then the customer approves it."]
+        {["First, price it from the job link: your price and the business days you need. Draw it once we tell you to go (after the customer pays).", "A DXF for each part, drawn 1:1. Say mm or inches.", "Outer profile and holes only on the cut layer. No title block or dimensions in the DXF.", "A PDF with dimensions, so the customer can check it.", "Upload from the job link. The team checks it, then the customer approves it. Questions for the customer go through the messages on the job link."]
           .map((t) => <Text key={t} style={{ marginBottom: 3, color: C.ink2 }}>·  {t}</Text>)}
       </Section>
     </Doc>
   );
 }
 
-/* ---------- drawing for customer approval ---------- */
+/* ---------- drawing service: the price, then the drawing for approval ---------- */
 
-export function DrawingPdf({ d, job, customer, parts }: { d: Design; job: Job; customer: Customer; parts: Part[] }) {
-  const cut = d.files.filter((f) => f.dxf);
-  const state = d.status === "approved" ? `Approved ${fmtDay(d.decidedAt)} by ${d.approvedName}`
+export function DrawingPdf({ d, job, customer, parts, showFiles = true }: { d: Design; job: Job; customer: Customer; parts: Part[]; showFiles?: boolean }) {
+  const cut = showFiles ? d.files.filter((f) => f.dxf) : [];
+  const drawn = showFiles && d.files.length > 0;
+  const total = (d.priceCents ?? 0) + (d.taxCents ?? 0);
+  const state = d.status === "approved" ? `Drawing approved ${fmtDay(d.decidedAt)} by ${d.approvedName}`
     : d.status === "changes" ? `Changes asked for ${fmtDay(d.decidedAt)}: ${d.customerComment ?? ""}`
-    : d.status === "customer" ? "Waiting for your approval" : d.status === "review" ? "Draft: being checked by our team" : "";
+    : d.status === "customer" ? "Waiting for your approval"
+    : d.status === "quoted" ? "Price waiting for your acceptance"
+    : d.status === "accepted" ? `Accepted ${fmtDay(d.acceptedAt)} by ${d.acceptedName}${d.paidAt ? ", paid" : ", invoice to follow"}`
+    : d.status === "declined" ? "Declined" : d.status === "drawing" || d.status === "review" ? "Being drawn" : "";
   return (
-    <Doc kind="Drawing for approval" number={`${job.ref} · V${d.n}`} title={d.status === "approved" ? "Approved drawing" : "Please check your drawing"} audience={`For ${customer.company}`}
-      meta={[d.toCustomerAt ? `Sent ${fmtDay(d.toCustomerAt)}` : `Drawn ${fmtDay(d.drawnAt)}`]}>
-      {state ? <Text style={[s.note, { backgroundColor: d.status === "approved" ? "#e8f4ec" : C.warn }]}>{state}</Text> : null}
-      {d.teamNote && d.status !== "redo" ? <Text style={[s.lead, { marginTop: 10 }]}>{d.teamNote}</Text> : null}
-      <Section title="Drawing">
-        {cut.length ? cut.map((f, i) => <PartDrawing key={f.pathname} dxf={f.dxf!} label={parts[i] ? `${parts[i].idx}. ${parts[i].name} · ${parts[i].quantity.toLocaleString()} pcs` : f.name} height={190} />)
-          : <Text style={s.muted}>The drawing is attached as {d.files.map((f) => f.ext.toUpperCase()).join(", ")} on the approval page.</Text>}
-      </Section>
+    <Doc kind={drawn ? "Drawing for approval" : "Drawing quote"} number={`${job.ref} · V${d.n}`}
+      title={d.status === "approved" ? "Approved drawing" : drawn ? "Please check your drawing" : "Price for your drawing"} audience={`For ${customer.company}`}
+      meta={[d.toCustomerAt ? `Sent ${fmtDay(d.toCustomerAt)}` : d.quotedAt ? `Priced ${fmtDay(d.quotedAt)}` : ""]}>
+      {state ? <Text style={[s.note, { backgroundColor: ["approved", "accepted"].includes(d.status) ? "#e8f4ec" : C.warn }]}>{state}</Text> : null}
+      {drawn && d.teamNote && d.status !== "redo" ? <Text style={[s.lead, { marginTop: 10 }]}>{d.teamNote}</Text> : null}
+      {d.priceCents != null && (
+        <Section title="Drawing service">
+          <Text style={{ color: C.ink2, marginBottom: 6 }}>Our SolidWorks designer turns your sketch or description into a 1:1 cutting file (DXF) and a dimensioned PDF for you to check. You pay {site.shortName}. The cutting is quoted separately once you approve the drawing.</Text>
+          <Table cols={[{ h: "Item", w: 60 }, { h: "Time", w: 20, align: "right" }, { h: "Amount", w: 20, align: "right" }]}
+            rows={[[<Two a={`Drawing for ${job.ref}`} b={d.quoteNote} />, d.leadDays ? `${d.leadDays} business day${d.leadDays === 1 ? "" : "s"}` : "", money(d.priceCents)]]}
+            foot={[["Subtotal", money(d.priceCents)], ["Tax", money(d.taxCents ?? 0)], ["Total CAD", money(total), true]]} />
+        </Section>
+      )}
+      {drawn && (
+        <Section title="Drawing">
+          {cut.length ? cut.map((f, i) => <PartDrawing key={f.pathname} dxf={f.dxf!} label={parts[i] ? `${parts[i].idx}. ${parts[i].name} · ${parts[i].quantity.toLocaleString()} pcs` : f.name} height={190} />)
+            : <Text style={s.muted}>The drawing is attached as {d.files.map((f) => f.ext.toUpperCase()).join(", ")} on your drawing page.</Text>}
+        </Section>
+      )}
       <Section title="Parts">
         <Table cols={[{ h: "Part", w: 50 }, { h: "Qty", w: 14, align: "right" }, { h: "Material and edge", w: 36 }]}
           rows={parts.map((p) => [`${p.idx}. ${p.name}`, p.quantity.toLocaleString(), spec(p)])} />
       </Section>
-      <Section title="Approval" wrap={false}>
-        <Text style={{ color: C.ink2 }}>Check the overall size, the holes and the shape. Parts are cut 1:1 from this drawing. Approve it or ask for changes on the approval page; nothing is cut until you approve.</Text>
-        {d.status === "approved" ? (
-          <View style={[s.row, { marginTop: 14 }]}>
-            <View style={{ width: "50%" }}><Text style={s.label}>Approved by</Text><Text style={{ fontWeight: 700, marginTop: 2 }}>{d.approvedName}</Text></View>
-            <View style={{ width: "50%" }}><Text style={s.label}>Date</Text><Text style={{ fontWeight: 700, marginTop: 2 }}>{fmtDay(d.decidedAt)}</Text></View>
-          </View>
-        ) : null}
-      </Section>
+      {drawn && (
+        <Section title="Approval" wrap={false}>
+          <Text style={{ color: C.ink2 }}>Check the overall size, the holes and the shape. Parts are cut 1:1 from this drawing. Approve it or ask for changes on your drawing page; nothing is cut until you approve.</Text>
+          {d.status === "approved" ? (
+            <View style={[s.row, { marginTop: 14 }]}>
+              <View style={{ width: "50%" }}><Text style={s.label}>Approved by</Text><Text style={{ fontWeight: 700, marginTop: 2 }}>{d.approvedName}</Text></View>
+              <View style={{ width: "50%" }}><Text style={s.label}>Date</Text><Text style={{ fontWeight: 700, marginTop: 2 }}>{fmtDay(d.decidedAt)}</Text></View>
+            </View>
+          ) : null}
+        </Section>
+      )}
     </Doc>
   );
 }
@@ -232,9 +299,9 @@ export function JobSummaryPdf({ job, customer, parts, files, requests, quotes, e
           rows={parts.map((p) => { const d = f(p)?.dxf; return [<Two a={`${p.idx}. ${p.name}`} b={spec(p)} />, p.quantity.toLocaleString(), d ? `${Math.round(d.width)} × ${Math.round(d.height)} mm` : "No drawing", d ? `${((d.cutLength * p.quantity) / 1000).toFixed(1)} m` : ""]; })} />
       </Section>
       {rounds.length > 0 && (
-        <Section title="Drawing rounds">
-          <Table cols={[{ h: "Round", w: 12 }, { h: "Status", w: 20 }, { h: "Designer", w: 22 }, { h: "Notes", w: 46 }]}
-            rows={rounds.map((d) => [`R${d.n}`, d.status, d.designerName ?? d.designerEmail ?? "", [d.customerComment && `Customer: ${d.customerComment}`, d.status === "redo" && d.teamNote && `Team: ${d.teamNote}`, d.approvedName && `Approved by ${d.approvedName}`].filter(Boolean).join(" · ")])} />
+        <Section title="Drawing service">
+          <Table cols={[{ h: "Version", w: 10 }, { h: "Status", w: 14 }, { h: "Designer", w: 16 }, { h: "Price / cost", w: 22, align: "right" }, { h: "Notes", w: 38 }]}
+            rows={rounds.map((d) => [`V${d.n}`, d.status, d.designerName ?? d.designerEmail ?? "", d.priceCents != null ? `${money(d.priceCents)} / ${money(d.designerCents ?? 0)}` : "", [d.paidAt && "Paid", d.customerComment && `Customer: ${d.customerComment}`, d.status === "redo" && d.teamNote && `Team: ${d.teamNote}`, d.approvedName && `Approved by ${d.approvedName}`].filter(Boolean).join(" · ")])} />
         </Section>
       )}
       {requests.length > 0 && (

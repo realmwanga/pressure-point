@@ -2,7 +2,7 @@ import type { JobStatus } from "@/db/schema";
 
 export const PIPELINE: { key: JobStatus; label: string; customer: string; hint: string }[] = [
   { key: "new", label: "New RFQ", customer: "Received", hint: "Review package, request shop quotes" },
-  { key: "drawing", label: "Drawing", customer: "Drawing", hint: "No drawing sent: designer draws it, customer approves" },
+  { key: "drawing", label: "Drawing", customer: "Drawing", hint: "No drawing: designer prices it, customer pays and approves" },
   { key: "quoting", label: "Shop quoting", customer: "Being quoted", hint: "Waiting on shop prices" },
   { key: "quoted", label: "Quote sent", customer: "Quote ready", hint: "Waiting on customer" },
   { key: "ordered", label: "Ordered", customer: "Order confirmed", hint: "PO in, shop awarded" },

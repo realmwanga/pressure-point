@@ -13,6 +13,13 @@ export const faqs: { q: string; a: string[] }[] = [
     a: [`We promise a firm quote in ${site.quoteTurnaround} for a complete request: a clean DXF, quantity, material and thickness. You'll get a link to review and accept the quote online.`],
   },
   {
+    q: "I don't have a drawing. Can you help?",
+    a: [
+      "Yes. Pick \"No file yet\" on the quote form, describe the part and add a sketch or photo if you have one. Our in-house SolidWorks designer reviews it and we email you a price for the drawing.",
+      "You pay us, the designer draws it, and you check and approve the drawing before anything is cut. You can message the designer along the way. Once you approve it, we quote the cutting. Already have a drawing after all? Upload it from your request page at any time.",
+    ],
+  },
+  {
     q: "What file should I send?",
     a: [
       "A DXF of each flat part, drawn 1:1, ideally one part per file with no title block or dimensions on the cut layer. When you upload a DXF we read it straight away and show you the part size, cut length and number of pierces, so wrong units or stray geometry get caught before you submit.",

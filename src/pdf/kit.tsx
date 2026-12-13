@@ -210,12 +210,16 @@ export const fmtDay = (d: Date | string | null | undefined) =>
 export const fmtStamp = (d: Date | string) =>
   new Date(d).toLocaleString("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-/** Renders a document to a PDF download. `inline` opens it in the browser's viewer instead. */
-export async function pdfResponse(doc: ReactElement, filename: string, inline = true) {
+export async function renderPdf(doc: ReactElement) {
   fonts();
-  const buf = await renderToBuffer(doc as Parameters<typeof renderToBuffer>[0]);
+  return new Uint8Array(await renderToBuffer(doc as Parameters<typeof renderToBuffer>[0]));
+}
+
+/** Renders a document to a PDF download. `inline` opens it in the browser's viewer instead. */
+export async function pdfResponse(doc: ReactElement | Uint8Array, filename: string, inline = true) {
+  const buf = doc instanceof Uint8Array ? doc : await renderPdf(doc);
   const safe = filename.replace(/[^\w.-]+/g, "-");
-  return new Response(new Uint8Array(buf), {
+  return new Response(buf as BodyInit, {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${safe}"`,

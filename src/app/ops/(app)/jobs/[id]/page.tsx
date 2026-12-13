@@ -8,10 +8,14 @@ import { baseUrl, fileLinks, getJob, getPricing, listShops } from "@/lib/jobs";
 import { money } from "@/lib/money";
 import { addDays, todayIso } from "@/lib/pricing";
 import { pipelineFor, stageAt, stageIndex } from "@/lib/status";
-import { defaultBrief, designLinks, designsFor, getDesigner } from "@/lib/designs";
+import { OPEN, defaultBrief, designLinks, designsFor, getDesigner, messagesFor } from "@/lib/designs";
+import { DrawingUpload } from "@/components/DrawingUpload";
+import { DesignThread } from "@/components/DesignThread";
+import { uploadMode } from "@/lib/files";
 import {
   enterShopQuoteAction, internalNotesAction, needsDrawingAction, noteAction, recordOrderAction, requestQuotesAction,
   resendQuoteAction, reviewDrawingAction, sendBriefAction, shopRequestAction, statusAction,
+  drawingPaidAction, startDrawingAction, teamDesignMessageAction,
 } from "../../../actions";
 import { QuoteBuilder } from "./QuoteBuilder";
 import { rankShops, smsHref } from "@/lib/shop-profile";
@@ -31,10 +35,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   if (!full) notFound();
   const { job, customer, parts, files, requests, quotes, events } = full;
   const [settings, shops, origin, links, rounds, designer] = await Promise.all([getPricing(), listShops(), baseUrl(), fileLinks(files), designsFor(id), getDesigner()]);
-  const round = rounds[0] ?? null; // latest drawing round
-  const openRound = round && ["drawing", "review", "customer"].includes(round.status) ? round : null;
-  const roundFiles = round ? await designLinks(round.files) : [];
   const drew = job.status === "drawing" || rounds.length > 0;
+  const round = rounds[0] ?? null; // latest drawing round
+  const openRound = round && OPEN.includes(round.status) ? round : null;
+  const messages = drew ? await messagesFor(id) : [];
+  const roundFiles = round ? await designLinks(round.files) : [];
   const rail = pipelineFor(drew);
   const railAt = stageAt(rail, job.status, rounds.some((r) => r.status === "approved"));
 
@@ -66,10 +71,20 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const next = (() => {
     if (closed) return { t: "Closed", d: job.lostReason ?? "" };
     switch (job.status) {
-      case "drawing": return !openRound ? { t: "Send the designer a brief", d: "No drawing came with this RFQ. Check the brief below and send it." }
-        : openRound.status === "drawing" ? { t: "Designer is drawing it", d: `Round ${openRound.n}, sent ${ago(openRound.sentAt)} to ${openRound.designerName || openRound.designerEmail || "the designer"}.` }
-        : openRound.status === "review" ? { t: "Check the drawing", d: "The designer sent it back. Send it to the customer to approve, or back to the designer." }
-        : { t: "Waiting on the customer to approve the drawing", d: `Sent ${ago(openRound.toCustomerAt)}${openRound.viewedAt ? `, opened ${ago(openRound.viewedAt)}` : ", not opened yet"}.` };
+      case "drawing": {
+        const who = round?.designerName || "the designer";
+        if (!openRound) return round?.status === "declined"
+          ? { t: "Customer declined the drawing price", d: "Wait for their own drawing, send a new brief, or close the job." }
+          : { t: "Send the designer a brief", d: designer.email ? "No drawing came with this RFQ. Check the brief below and send it." : "Add the designer under Pricing first, so briefs go out by themselves." };
+        switch (openRound.status) {
+          case "quote": return { t: `Waiting on ${who}'s price`, d: `Brief sent ${ago(openRound.sentAt)}.` };
+          case "quoted": return { t: "Waiting on the customer to accept the drawing price", d: `${money(openRound.priceCents ?? 0)} + tax, sent ${ago(openRound.quotedAt)}.` };
+          case "accepted": return { t: "Invoice the customer, then start the drawing", d: `Accepted ${ago(openRound.acceptedAt)} by ${openRound.acceptedName}. Total ${money((openRound.priceCents ?? 0) + (openRound.taxCents ?? 0))}.` };
+          case "drawing": return { t: `${who} is drawing it`, d: `Started ${ago(openRound.startedAt ?? openRound.sentAt)}${openRound.leadDays ? `, ${openRound.leadDays} business days` : ""}.` };
+          case "review": return { t: "Check the drawing", d: "The designer sent it. Send it to the customer to approve, or back to the designer." };
+          default: return { t: "Waiting on the customer to approve the drawing", d: `Sent ${ago(openRound.toCustomerAt)}${openRound.viewedAt ? `, opened ${ago(openRound.viewedAt)}` : ", not opened yet"}.` };
+        }
+      }
       case "new": return best ? { t: `Send it to ${best.shop.name}`, d: "Best fit for the material, thickness and part size. They get an email now; text them from your phone with the button after sending." } : { t: "Pick a shop", d: "No approved shop matches every part. Check the list below or ask several to bid." };
       case "quoting": return quotedReqs.length
         ? { t: "Build the customer quote", d: `${quotedReqs.length} of ${activeReqs.length} shops have priced it. Cheapest: ${cheapest?.shop.name} at ${money(cheapest?.r.totalCents ?? 0)}.` }
@@ -104,9 +119,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               <a href={`/ops/jobs/${job.id}/pdf`} target="_blank">Job summary <small>internal: costs, margin, shops</small></a>
               <a href={`/t/${job.token}/pdf`} target="_blank">Progress report <small>for the customer</small></a>
               {(live ?? quotes.find((q) => q.status !== "draft")) && <a target="_blank" href={`/q/${(live ?? quotes.find((q) => q.status !== "draft"))!.token}/pdf`}>Quote {(live ?? quotes.find((q) => q.status !== "draft"))!.number} <small>for the customer</small></a>}
-              {(awarded ?? activeReqs[0]) && <a target="_blank" href={`/s/${(awarded ?? activeReqs[0])!.r.token}/pdf`}>{awarded ? "Purchase order" : "Shop job sheet"} <small>for {(awarded ?? activeReqs[0])!.shop.name}, no customer details</small></a>}
-              {round && <a target="_blank" href={`/d/${round.designerToken}/pdf`}>Design brief <small>round {round.n}</small></a>}
-              {round && round.files.length > 0 && <a target="_blank" href={`/approve/${round.approvalToken}/pdf`}>Drawing for approval <small>round {round.n}</small></a>}
+              {(awarded ?? activeReqs[0]) && <a target="_blank" href={`/s/${(awarded ?? activeReqs[0])!.r.token}/pdf`}>{awarded ? "Purchase order + job packet" : "Shop job packet"} <small>for {(awarded ?? activeReqs[0])!.shop.name}, no customer details</small></a>}
+              {round && <a target="_blank" href={`/d/${round.designerToken}/pdf`}>Design brief <small>version {round.n}</small></a>}
+              {round && (round.files.length > 0 || round.priceCents != null) && <a target="_blank" href={`/approve/${round.approvalToken}/pdf`}>{round.files.length ? "Drawing for approval" : "Drawing quote"} <small>version {round.n}</small></a>}
             </div>
           </details>
           <a className="obtn obtn--ghost" href={trackUrl} target="_blank">Customer view ↗</a>
@@ -173,36 +188,54 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             )}
           </section>
 
-          {/* ---------- drawing (RFQs that came without one) ---------- */}
-          {(job.status === "drawing" || rounds.length > 0) && (
+          {/* ---------- drawing service (RFQs that came without one) ---------- */}
+          {drew && (
             <section className="osec">
-              <h2 className="osec__title">Drawing <span className="muted">· made by our designer, approved by the customer</span></h2>
+              <h2 className="osec__title">Drawing <span className="muted">· paid service by our designer, approved by the customer</span></h2>
               {!openRound && job.status === "drawing" && (
                 <form action={sendBriefAction.bind(null, job.id)} className="dbrief">
-                  <label className="field"><span>Brief for {designer.name || "the designer"}{designer.email ? ` (${designer.email})` : ""}</span>
+                  <label className="field"><span>Brief for {designer.name || "the designer"}{designer.email ? ` (${designer.email})` : ""}: they price it, then draw it</span>
                     <textarea name="brief" className="textarea" rows={10} defaultValue={round && round.status !== "approved" ? round.brief : defaultBrief(full)} required />
                   </label>
-                  {!designer.email && <p className="muted small">No designer email saved yet, so nothing is emailed. Add one under <Link href="/ops/settings">Pricing → Designer</Link>, or copy the designer link after sending.</p>}
-                  <div className="req__actions">
-                    <button className="obtn obtn--accent">Send brief{designer.name ? ` to ${designer.name.split(" ")[0]}` : ""}</button>
-                  </div>
+                  {!designer.email && <p className="muted small">No designer email saved yet, so nothing is emailed. Add one under <Link href="/ops/settings#designer">Pricing → Designer</Link>, or copy the designer link after sending.</p>}
+                  <div className="req__actions"><button className="obtn obtn--accent">Send brief{designer.name ? ` to ${designer.name.split(" ")[0]}` : ""}</button></div>
                 </form>
               )}
               {round && (
                 <div className={`req req--${round.status}`}>
                   <div className="req__top">
                     <div>
-                      <b>Round {round.n}</b> <span className="muted">· {round.designerName || round.designerEmail || "designer"}</span>
+                      <b>{round.n > 1 ? `Version ${round.n}` : "Drawing"}</b> <span className="muted">· {round.designerName || round.designerEmail || "designer"}</span>
                       <div className="req__sub">
-                        <Pill tone={round.status === "approved" ? "ok" : round.status === "review" ? "accent" : round.status === "customer" ? "info" : "neutral"}>
-                          {({ drawing: "being drawn", review: "check it", customer: "with customer", approved: "approved", changes: "changes asked", redo: "sent back", cancelled: "cancelled" } as const)[round.status]}
+                        <Pill tone={round.status === "approved" ? "ok" : ["review", "accepted"].includes(round.status) ? "accent" : ["declined", "cancelled"].includes(round.status) ? "err" : "info"}>
+                          {({ quote: "pricing", quoted: "price with customer", accepted: "accepted: invoice", declined: "declined", drawing: "being drawn", review: "check it", customer: "with customer", approved: "approved", changes: "changes asked", redo: "sent back", cancelled: "cancelled" } as const)[round.status]}
                         </Pill>
-                        <span className="muted">brief sent {ago(round.sentAt)}{round.drawnAt && ` · drawn ${ago(round.drawnAt)}`}{round.toCustomerAt && ` · to customer ${ago(round.toCustomerAt)}`}{round.decidedAt && round.status === "approved" && ` · approved by ${round.approvedName}`}</span>
+                        <span className="muted">brief {ago(round.sentAt)}{round.quotedAt && ` · priced ${ago(round.quotedAt)}`}{round.acceptedAt && ` · accepted by ${round.acceptedName}`}{round.paidAt ? " · paid" : round.acceptedAt ? " · not paid yet" : ""}{round.drawnAt && ` · drawn ${ago(round.drawnAt)}`}</span>
                       </div>
                     </div>
+                    {round.priceCents != null && (
+                      <div className="req__price"><b>{money(round.priceCents)}</b><span>designer {money(round.designerCents ?? 0)} · margin {money(round.priceCents - (round.designerCents ?? 0))}</span></div>
+                    )}
                   </div>
+                  {round.status === "accepted" && (
+                    <div className="dreview">
+                      <form action={startDrawingAction.bind(null, job.id, round.id)} className="dreview__go">
+                        <input type="hidden" name="paid" value="yes" />
+                        <span className="muted small">Invoice {customer.company} {money((round.priceCents ?? 0) + (round.taxCents ?? 0))} incl. tax.</span>
+                        <button className="obtn obtn--accent">Payment received: tell the designer to start</button>
+                      </form>
+                      <form action={startDrawingAction.bind(null, job.id, round.id)} className="dreview__go">
+                        <input type="hidden" name="paid" value="no" />
+                        <button className="obtn obtn--ghost obtn--xs">Start now, invoice later</button>
+                      </form>
+                    </div>
+                  )}
+                  {round.acceptedAt && !round.paidAt && round.status !== "accepted" && (
+                    <form action={drawingPaidAction.bind(null, job.id, round.id)} style={{ marginTop: 8 }}><button className="obtn obtn--ghost obtn--xs">Mark drawing paid</button></form>
+                  )}
                   {roundFiles.filter((f) => f.dxf).map((f) => <div key={f.pathname} className="dprev"><PartPreview dxf={f.dxf!} label={f.name} /></div>)}
                   {roundFiles.length > 0 && <ul className="flist">{roundFiles.map((f) => <li key={f.pathname}><a href={f.url}>{f.name}</a></li>)}</ul>}
+                  {round.quoteNote && <p className="req__notes">Designer on the price: “{round.quoteNote}”</p>}
                   {round.designerNote && <p className="req__notes">Designer: “{round.designerNote}”</p>}
                   {round.customerComment && <p className="req__notes">Customer: “{round.customerComment}”</p>}
                   <details className="dbrief__show"><summary className="mini-link">Brief</summary><p style={{ whiteSpace: "pre-wrap" }}>{round.brief}</p></details>
@@ -221,18 +254,31 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                     </div>
                   )}
                   <div className="req__actions">
-                    {openRound?.status === "drawing" && <CopyButton text={`${origin}/d/${round.designerToken}`} label="Copy designer link" />}
-                    {openRound?.status === "customer" && <CopyButton text={`${origin}/approve/${round.approvalToken}`} label="Copy approval link" />}
-                    {round.status === "customer" && customer.phone && <a className="obtn obtn--ghost obtn--xs" href={smsHref(customer.phone, `Hi ${customer.name.split(" ")[0]}, your drawing for ${job.ref} is ready to check: ${origin}/approve/${round.approvalToken}`)}>Text the customer</a>}
-                    <a className="obtn obtn--ghost obtn--xs" href={`/d/${round.designerToken}/pdf`}>Brief PDF</a>
-                    {round.files.length > 0 && <a className="obtn obtn--ghost obtn--xs" href={`/approve/${round.approvalToken}/pdf`}>Drawing PDF</a>}
+                    {openRound && <CopyButton text={`${origin}/d/${round.designerToken}`} label="Copy designer link" />}
+                    {openRound && <CopyButton text={`${origin}/approve/${round.approvalToken}`} label="Copy customer link" />}
+                    {["quoted", "customer"].includes(round.status) && customer.phone && <a className="obtn obtn--ghost obtn--xs" href={smsHref(customer.phone, round.status === "quoted" ? `Hi ${customer.name.split(" ")[0]}, the price for your drawing (${job.ref}) is ready: ${origin}/approve/${round.approvalToken}` : `Hi ${customer.name.split(" ")[0]}, your drawing for ${job.ref} is ready to check: ${origin}/approve/${round.approvalToken}`)}>Text the customer</a>}
+                    <a className="obtn obtn--ghost obtn--xs" target="_blank" href={`/d/${round.designerToken}/pdf`}>Brief PDF</a>
+                    {(round.priceCents != null || round.files.length > 0) && <a className="obtn obtn--ghost obtn--xs" target="_blank" href={`/approve/${round.approvalToken}/pdf`}>{round.files.length ? "Drawing PDF" : "Drawing quote PDF"}</a>}
                   </div>
                 </div>
+              )}
+              {(messages.length > 0 || openRound) && (
+                <details className="dbrief__show" open={messages.length > 0}>
+                  <summary className="mini-link">Messages between customer and designer ({messages.length})</summary>
+                  <DesignThread messages={messages} me="team" action={teamDesignMessageAction.bind(null, job.id)} buttonClass="obtn obtn--ghost obtn--xs"
+                    placeholder="Write to both the customer and the designer" />
+                </details>
+              )}
+              {job.status === "drawing" && (
+                <details className="dbrief__show">
+                  <summary className="mini-link">Upload a drawing yourself (DXF or PDF): skips the drawing step</summary>
+                  <DrawingUpload jobToken={job.token} draftId={`${job.id}-own`} mode={uploadMode()} asTeam compact />
+                </details>
               )}
               {job.status === "drawing" && (
                 <form action={needsDrawingAction.bind(null, job.id)} style={{ marginTop: 10 }}>
                   <input type="hidden" name="needs" value="no" />
-                  <button className="dskip">Customer sent a drawing after all? Skip this step</button>
+                  <button className="dskip">Drawing not needed after all? Skip this step</button>
                 </form>
               )}
             </section>
@@ -241,7 +287,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             <form action={needsDrawingAction.bind(null, job.id)} className="inline-form">
               <input type="hidden" name="needs" value="yes" />
               <span className="muted small">No cutting file on {parts.filter((p) => !p.fileId).length === parts.length ? "any part" : "some parts"}.</span>
-              <button className="obtn obtn--ghost obtn--xs">Needs a drawing: brief the designer</button>
+              <button className="obtn obtn--ghost obtn--xs">Needs a drawing: use the drawing service</button>
             </form>
           )}
 

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PartPreview } from "@/components/PartPreview";
+import { DrawingUpload } from "@/components/DrawingUpload";
+import { uploadMode } from "@/lib/files";
 import { fmtDateTime } from "@/components/ops/bits";
 import { money } from "@/lib/money";
 import { trackingByToken } from "@/lib/portal";
@@ -26,10 +28,15 @@ export default async function Track({ params }: { params: Promise<{ token: strin
 
   const headline = (() => {
     switch (job.status) {
-      case "drawing": return drawing?.status === "customer"
-        ? { t: "Your drawing is ready to check.", d: "Please check the size, holes and shape. Once you approve it, we get it priced." }
-        : { t: "We're drawing your part.", d: "Our designer is turning your description into a drawing. You'll get it by email to check before anything is priced or cut." };
-      case "new": return { t: drew ? "Drawing approved." : "We have your drawings.", d: `We're checking the files and sending them to the right shop. You'll have a firm quote in ${site.quoteTurnaround}.` };
+      case "drawing": switch (drawing?.status) {
+        case "quoted": return { t: "Your drawing price is ready.", d: "Our SolidWorks designer has priced the drawing. Accept it to get started." };
+        case "accepted": return { t: "Your drawing is booked.", d: "We'll email an invoice. The designer starts as soon as it's paid." };
+        case "drawing": case "review": return { t: "Your part is being drawn.", d: "You'll get the drawing by email to check before anything is cut." };
+        case "customer": return { t: "Your drawing is ready to check.", d: "Please check the size, holes and shape. Once you approve it, we get the cutting priced." };
+        case "declined": return { t: "Waiting on a drawing.", d: "Have a drawing now? Upload it below and we'll get the cutting priced." };
+        default: return { t: "We need a drawing to cut from.", d: "Our SolidWorks designer is looking at what you sent and will price the drawing. Or upload your own DXF or PDF below." };
+      }
+      case "new": return { t: drew ? "We have your drawing." : "We have your drawings.", d: `We're checking the files and sending them to the right shop. You'll have a firm quote in ${site.quoteTurnaround}.` };
       case "quoting": return { t: "Your parts are being quoted.", d: `Our shops are pricing it now. You'll get one firm quote from us by email in ${site.quoteTurnaround}.` };
       case "quoted": return { t: "Your quote is ready.", d: quote ? `${quote.number}: ${money(quote.totalCents)} including HST${quote.validUntil ? `, valid until ${fmtDate(quote.validUntil)}` : ""}.` : "" };
       case "ordered": return { t: "Order confirmed.", d: `Thanks${job.customerPo ? ` for PO ${job.customerPo}` : ""}. Your job is booked into the shop.${quote?.leadDays ? ` Lead time is ${quote.leadDays} working days.` : ""}` };
@@ -64,14 +71,21 @@ export default async function Track({ params }: { params: Promise<{ token: strin
         </ol>
       )}
 
-      {job.status === "drawing" && drawing?.status === "customer" && (
+      {job.status === "drawing" && drawing && ["quoted", "accepted", "drawing", "review", "customer"].includes(drawing.status) && (
         <div className="status-card">
           <div>
-            <b>Drawing{drawing.n > 1 ? `, version ${drawing.n}` : ""}</b>
-            <p>Approve it or tell us what to change. Nothing is cut until you approve.</p>
+            <b>{drawing.status === "quoted" ? `Drawing: ${money((drawing.priceCents ?? 0) + (drawing.taxCents ?? 0))} incl. tax` : `Drawing${drawing.n > 1 ? `, version ${drawing.n}` : ""}`}</b>
+            <p>{drawing.status === "quoted" ? "Review the price and accept online." : drawing.status === "customer" ? "Approve it or tell us what to change. Nothing is cut until you approve." : "See where it's at, or message the designer."}</p>
           </div>
-          <Link href={`/approve/${drawing.approvalToken}`} className="btn btn--accent">Check drawing</Link>
+          <Link href={`/approve/${drawing.approvalToken}`} className="btn btn--accent">{drawing.status === "quoted" ? "Review price" : drawing.status === "customer" ? "Check drawing" : "Open"}</Link>
         </div>
+      )}
+      {job.status === "drawing" && drawing?.status !== "customer" && (
+        <section className="psec">
+          <h2>Have a drawing already?</h2>
+          <p className="muted">Upload your DXF or PDF and we&rsquo;ll skip the drawing step and get the cutting priced.</p>
+          <DrawingUpload jobToken={job.token} draftId={`${job.id}-own`} mode={uploadMode()} />
+        </section>
       )}
       {job.status === "quoted" && quote?.status === "sent" && (
         <div className="status-card">
