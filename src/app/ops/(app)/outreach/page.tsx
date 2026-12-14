@@ -5,10 +5,10 @@ import type { Prospect, ProspectStatus } from "@/db/schema";
 import { requireOps } from "@/lib/auth";
 import {
   AREAS, HARD_CAP, SEGMENTS, STATUS_LABEL, conversions, draftFor, footer, getOutreachSettings, hostOf, isLive,
-  outreachCounts, sentToday, smtpReady,
+  outreachCounts, renderEmail, sentToday, smtpReady,
 } from "@/lib/outreach";
-import { approveAction, approveAllAction, backToReviewAction, neverAction, outcomeAction, saveSettingsAction, skipAction } from "./actions";
-import { FindForm, SendNow, TestButton } from "./OutreachForms";
+import { approveAction, approveAllAction, backToReviewAction, markSentAction, neverAction, outcomeAction, saveSettingsAction, skipAction } from "./actions";
+import { FindForm, ManualSend, SendNow, TestButton } from "./OutreachForms";
 
 export const metadata = { title: "Outreach" };
 export const dynamic = "force-dynamic";
@@ -45,9 +45,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
   const n = (k: ProspectStatus) => counts[k] ?? 0;
   const sentTotal = SENT.reduce((a, k) => a + n(k), 0);
   const blockers = [
-    !smtpReady() && "No outreach mailbox is connected yet, so nothing can be sent (tests included).",
     !s.mailingAddress.trim() && "Add your mailing address under Wording & settings. The law (CASL) requires it in every email.",
-    !isLive() && "This is a preview: you can find, review and send yourself tests, but emails to businesses only go out from the live CRM.",
   ].filter(Boolean) as string[];
 
   return (
@@ -66,14 +64,14 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
 
       {blockers.length > 0 && (
         <div className="banner banner--warn">
-          <b>Before anything goes out</b>
+          <b>Before you send anything</b>
           {blockers.map((b) => <span key={b}>{b}</span>)}
         </div>
       )}
 
       <div className="kpis" style={{ marginTop: 20 }}>
         <div className="kpi"><span className="kpi__k">To review</span><span className="kpi__v">{n("review")}</span><span className="kpi__s">found and checked</span></div>
-        <div className="kpi"><span className="kpi__k">Ready to send</span><span className="kpi__v">{n("approved")}</span><span className="kpi__s">{s.autoSend ? `${s.dailyCap} a weekday, automatically` : "automatic sending is off"}</span></div>
+        <div className="kpi"><span className="kpi__k">Ready to send</span><span className="kpi__v">{n("approved")}</span><span className="kpi__s">{s.autoSend ? `${s.dailyCap} a weekday, automatically` : "you send these yourself"}</span></div>
         <div className="kpi"><span className="kpi__k">Sent</span><span className="kpi__v">{sentTotal}</span><span className="kpi__s">{today} today</span></div>
         <div className="kpi"><span className="kpi__k">Replies</span><span className="kpi__v">{n("replied")}</span><span className="kpi__s">{n("unsubscribed")} unsubscribed · {n("bounced")} bounced</span></div>
       </div>
@@ -94,7 +92,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
               <p className="small muted" style={{ margin: 0 }}>Read each one. Edit anything, then Approve. Approved emails wait in “Ready to send”.</p>
               <form action={approveAllAction}><button className="obtn obtn--ghost obtn--xs">Approve all {rows.length} as written</button></form>
             </div>
-            <div className="oprospects">{rows.map((p) => <ReviewCard key={p.id} p={p} draft={p.subject && p.body ? { subject: p.subject, body: p.body } : draftFor(p, s)} foot={footer(p, s)} />)}</div>
+            <div className="oprospects">{rows.map((p) => <ReviewCard key={p.id} p={p} draft={p.subject && p.body ? { subject: p.subject, body: p.body } : draftFor(p, s)} foot={footer(p, s)} canTest={smtpReady()} />)}</div>
           </>
         )
       )}
@@ -106,25 +104,28 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
           <>
             <div className="oreview-bar">
               <p className="small muted" style={{ margin: 0 }}>
-                {s.autoSend ? `Goes out automatically: up to ${s.dailyCap} each weekday morning.` : "Automatic sending is off."} Emails only go out on weekdays, 9:00 to 4:30 their time. Sent today: {today} of {s.dailyCap}.
+                Send each one yourself: open it in Gmail or your mail app (it arrives filled in, with the unsubscribe footer), press send there, then tap “I sent it”. Weekdays 9:00 to 4:30 their time work best. Sent today: {today} of {s.dailyCap}{today >= s.dailyCap ? ": more from one mailbox risks the spam folder" : ""}.
               </p>
               {isLive() && smtpReady() && s.mailingAddress && <SendNow waiting={rows.length} cap={Math.max(0, s.dailyCap - today)} />}
             </div>
-            <div className="otable-wrap">
-              <table className="otable">
-                <thead><tr><th>Business</th><th>To</th><th>Subject</th><th>Approved</th><th /></tr></thead>
-                <tbody>
-                  {rows.map((p) => (
-                    <tr key={p.id}>
-                      <td><b>{p.company}</b><div className="small muted">{p.segment} · {p.city}, {p.province}</div></td>
-                      <td className="oemail small">{p.email}{p.phone && <div><a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></div>}</td>
-                      <td>{p.subject}{p.sendError && <div className="small ofind__err">Last try failed: {p.sendError}</div>}</td>
-                      <td className="small">{date(p.reviewedAt)} · {p.reviewedBy?.split("@")[0]}</td>
-                      <td className="tright"><form action={backToReviewAction}><input type="hidden" name="id" value={p.id} /><button className="obtn obtn--ghost obtn--xs">Back to review</button></form></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="oqueue">
+              {rows.map((p) => {
+                const m = renderEmail(p, s);
+                return (
+                  <div key={p.id} className="oqueue__row">
+                    <div>
+                      <b>{p.company}</b>
+                      <div className="small muted">{p.segment} · {p.city}, {p.province} · <span className="oemail">{p.email}</span>{p.phone && <> · <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></>}</div>
+                      <div className="small">“{m.subject}”{p.sendError && <span className="ofind__err"> · last automatic try failed: {p.sendError}</span>}</div>
+                    </div>
+                    <div className="oqueue__acts">
+                      <form action={markSentAction}><input type="hidden" name="id" value={p.id} /><button className="obtn obtn--xs">I sent it</button></form>
+                      <form action={backToReviewAction}><input type="hidden" name="id" value={p.id} /><button className="obtn obtn--ghost obtn--xs">Back to review</button></form>
+                    </div>
+                    <ManualSend to={p.email} subject={m.subject} text={m.text} ready={Boolean(s.mailingAddress.trim())} />
+                  </div>
+                );
+              })}
             </div>
           </>
         )
@@ -132,10 +133,10 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
 
       {tab === "sent" && (
         rows.length === 0 ? (
-          <Empty title="Nothing sent yet." text="Replies land in the outreach mailbox. Mark them here so nobody gets a second email." />
+          <Empty title="Nothing sent yet." text="Replies come to whichever mailbox sent the email. Mark them here so nobody gets a second email." />
         ) : (
           <div className="otable-wrap">
-            <p className="small muted">Replies come to the outreach mailbox. When someone answers, mark it here. “Not interested” and “Asked to stop” block the whole company for good.</p>
+            <p className="small muted">Replies come to the mailbox you sent from. When someone answers, mark it here. “Not interested” and “Asked to stop” block the whole company for good.</p>
             <table className="otable">
               <thead><tr><th>Business</th><th>Sent</th><th>Status</th><th>Mark as</th></tr></thead>
               <tbody>
@@ -208,7 +209,7 @@ function Empty({ title, text }: { title: string; text: string }) {
   );
 }
 
-function ReviewCard({ p, draft, foot }: { p: Prospect; draft: { subject: string; body: string }; foot: { sign: string; legal: string } }) {
+function ReviewCard({ p, draft, foot, canTest }: { p: Prospect; draft: { subject: string; body: string }; foot: { sign: string; legal: string }; canTest: boolean }) {
   const site = hostOf(p.website) ?? hostOf(p.sourceUrl);
   return (
     <article className="oprospect">
@@ -240,7 +241,7 @@ function ReviewCard({ p, draft, foot }: { p: Prospect; draft: { subject: string;
           <button className="obtn obtn--accent">Approve</button>
           <button formAction={skipAction} className="obtn obtn--ghost">Skip</button>
           <button formAction={neverAction} className="obtn obtn--ghost obtn--xs" title="Skip and block this company for good">Never contact</button>
-          <span className="oprospect__test"><TestButton id={p.id} /></span>
+          {canTest && <span className="oprospect__test"><TestButton id={p.id} /></span>}
         </div>
       </form>
     </article>
@@ -258,11 +259,11 @@ function SettingsForm({ s }: { s: Awaited<ReturnType<typeof getOutreachSettings>
           <label className="field"><span>Title (optional)</span><input name="senderTitle" className="input" defaultValue={s.senderTitle} /></label>
           <label className="field"><span>Mailing address</span><input name="mailingAddress" className="input" defaultValue={s.mailingAddress} placeholder="Street or PO box, city, province, postal code" /></label>
         </div>
-        <p className="small">Mailbox: {smtpReady() ? <b>{process.env.OUTREACH_FROM}</b> : <b>not connected</b>} · {isLive() ? "live" : "preview (no emails to businesses)"}</p>
+        <p className="small">You send by hand from your own email, so no mailbox setup is needed. Automatic sending: {smtpReady() ? <b>{process.env.OUTREACH_FROM}</b> : <b>no mailbox connected</b>}{isLive() ? "" : " (and never from a preview)"}.</p>
       </div>
       <div className="setgroup">
-        <h3>Automatic</h3>
-        <p>The morning search finds about 16 businesses each weekday (one shop search, one buyer search) while fewer than 30 wait for review. Sending only ever sends what a person approved.</p>
+        <h3>Automatic (optional)</h3>
+        <p>Leave these off to search and send yourself. The morning search finds about 16 businesses each weekday (one shop search, one buyer search) while fewer than 30 wait for review. Sending only ever sends what a person approved.</p>
         <label className="ocheck"><input type="checkbox" name="autoFind" defaultChecked={s.autoFind} /> Search every weekday at 6 am</label>
         <label className="ocheck"><input type="checkbox" name="autoSend" defaultChecked={s.autoSend} /> Send approved emails every weekday at 10:30 am</label>
         <label className="field" style={{ maxWidth: 260 }}><span>Emails per day (max {HARD_CAP})</span><input name="dailyCap" className="input" inputMode="numeric" defaultValue={s.dailyCap} /></label>

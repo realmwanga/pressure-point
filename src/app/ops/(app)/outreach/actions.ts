@@ -6,7 +6,7 @@ import type { ProspectKind, ProspectStatus } from "@/db/schema";
 import { requireOps } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import {
-  AREAS, draftFor, findProspects, getOutreachSettings, makeTarget, saveOutreachSettings, sendApproved, sendTest, suppress,
+  AREAS, draftFor, findProspects, getOutreachSettings, isSuppressed, makeTarget, saveOutreachSettings, sendApproved, sendTest, suppress,
   type FindResult,
 } from "@/lib/outreach";
 
@@ -146,5 +146,21 @@ export async function saveSettingsAction(fd: FormData) {
   const tpl = before.shopBody !== next.shopBody || before.buyerBody !== next.buyerBody || before.shopSubject !== next.shopSubject || before.buyerSubject !== next.buyerSubject;
   await logActivity(`ops:${u}`, "settings", "outreach_settings",
     `Outreach settings saved${changed.length ? `: ${changed.map((k) => `${k} ${String(before[k]) || "(empty)"} → ${String(next[k]) || "(empty)"}`).join(", ")}` : ""}${tpl ? " (email wording changed)" : ""}`, `${PATH}?tab=settings`);
+  revalidatePath(PATH);
+}
+
+/** The team sent an approved email from their own mailbox: record it so nobody sends it twice. */
+export async function markSentAction(fd: FormData) {
+  const u = await requireOps();
+  const db = await getDb();
+  const p = await db.query.prospects.findFirst({ where: eq(t.prospects.id, str(fd, "id")) });
+  if (!p || p.status !== "approved") return;
+  if (await isSuppressed(p.email)) {
+    await db.update(t.prospects).set({ status: "unsubscribed" }).where(eq(t.prospects.id, p.id));
+  } else {
+    await db.update(t.prospects).set({ status: "sent", sentAt: new Date(), sentFrom: `by hand (${u})`, sendError: null })
+      .where(and(eq(t.prospects.id, p.id), eq(t.prospects.status, "approved")));
+    await logActivity(`ops:${u}`, "outreach", "sent", `Emailed ${p.company} (${p.email}) by hand`, `${PATH}?tab=sent`);
+  }
   revalidatePath(PATH);
 }

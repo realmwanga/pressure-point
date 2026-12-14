@@ -61,3 +61,31 @@ export function TestButton({ id }: { id: string }) {
     </>
   );
 }
+
+/** Send one approved email yourself: open it in Gmail or your mail app, or copy it, then mark it sent. */
+export function ManualSend({ to, subject, text, ready }: { to: string; subject: string; text: string; ready: boolean }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const q = (v: string) => encodeURIComponent(v);
+  const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${q(to)}&su=${q(subject)}&body=${q(text)}`;
+  const mailto = `mailto:${to}?subject=${q(subject)}&body=${q(text)}`;
+  const copy = async (what: string, v: string) => {
+    try {
+      await navigator.clipboard.writeText(v);
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1800);
+    } catch {
+      setCopied("Copy failed: select the text instead");
+    }
+  };
+  if (!ready) return <span className="small ofind__err">Add the mailing address under Wording &amp; settings first.</span>;
+  return (
+    <span className="omanual">
+      <a className="obtn obtn--accent obtn--xs" href={gmail} target="_blank" rel="noreferrer">Open in Gmail</a>
+      <a className="obtn obtn--ghost obtn--xs" href={mailto}>Open in mail app</a>
+      <button type="button" className="obtn obtn--ghost obtn--xs" onClick={() => copy("Address", to)}>Copy address</button>
+      <button type="button" className="obtn obtn--ghost obtn--xs" onClick={() => copy("Subject", subject)}>Copy subject</button>
+      <button type="button" className="obtn obtn--ghost obtn--xs" onClick={() => copy("Email", text)}>Copy email</button>
+      {copied && <span className="small muted">{copied.includes("failed") ? copied : `${copied} copied`}</span>}
+    </span>
+  );
+}
