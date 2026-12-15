@@ -1,11 +1,33 @@
 "use client";
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { addByHandAction, type AddState } from "./actions";
+import { addByHandAction, sendOneAction, sendTestAction, type AddState, type SendState } from "./actions";
 
 function Busy({ idle, busy, cls = "obtn obtn--accent" }: { idle: string; busy: string; cls?: string }) {
   const { pending } = useFormStatus();
   return <button className={cls} disabled={pending} aria-busy={pending}>{pending ? busy : idle}</button>;
+}
+
+/** Send one approved email from the connected mailbox, right here. */
+export function SendOne({ id, from, ready }: { id: string; from: string; ready: boolean }) {
+  const [state, act] = useActionState<SendState, FormData>(sendOneAction, null);
+  return (
+    <form action={act} className="osendone">
+      <input type="hidden" name="id" value={id} />
+      {state?.ok ? null : ready ? <Busy idle={`Send from ${from}`} busy="Sending…" cls="obtn obtn--accent obtn--xs" /> : <button className="obtn obtn--accent obtn--xs" disabled title="Add the mailing address first">Send from {from}</button>}
+      {state?.msg && <span className={`small ${state.ok ? "osent-ok" : "ofind__err"}`}>{state.ok ? "✓ " : ""}{state.msg}</span>}
+    </form>
+  );
+}
+
+export function SendTest() {
+  const [state, act] = useActionState<SendState, FormData>(sendTestAction, null);
+  return (
+    <form action={act} className="osendone">
+      <Busy idle="Send me a test" busy="Sending…" cls="obtn obtn--ghost obtn--xs" />
+      {state?.msg && <span className={`small ${state.ok ? "" : "ofind__err"}`}>{state.msg}</span>}
+    </form>
+  );
 }
 
 /** Send one approved email yourself: open it in Gmail or your mail app, or copy it, then mark it sent. */

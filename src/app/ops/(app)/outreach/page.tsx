@@ -8,11 +8,13 @@ import {
   outreachCounts, renderEmail, sentToday,
 } from "@/lib/outreach";
 import { approveAction, approveAllAction, backToReviewAction, deleteProspectAction, markSentAction, neverAction, outcomeAction, saveSettingsAction, skipAction } from "./actions";
-import { AddByHand, ManualSend } from "./OutreachForms";
+import { AddByHand, ManualSend, SendOne, SendTest } from "./OutreachForms";
+import { mailboxAddress, mailboxReady } from "@/lib/outreach-mail";
 import { ConfirmDelete } from "@/components/ops/ConfirmDelete";
 
 export const metadata = { title: "Outreach" };
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // sending one email and filing it in Sent
 
 const TABS = [
   { key: "review", label: "To review" },
@@ -108,7 +110,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
           <>
             <div className="oreview-bar">
               <p className="small muted" style={{ margin: 0 }}>
-                Send each one yourself: open it in Gmail or your mail app (it arrives filled in, with the unsubscribe footer), press send there, then tap “I sent it”. Weekdays 9:00 to 4:30 their time work best. Sent today: {today}{today >= 10 ? ". More than about 10 a day from one mailbox risks the spam folder" : ""}.
+                {mailboxReady() ? <>Check each one, then tap Send. It goes out from {mailboxAddress()} and a copy lands in that mailbox's Sent folder, so replies come back there.</> : <>Send each one yourself: open it in Gmail or your mail app (it arrives filled in, with the unsubscribe footer), press send there, then tap “I sent it”.</>} Weekdays 9:00 to 4:30 their time work best. Sent today: {today}{today >= 10 ? ". More than about 10 a day from one mailbox risks the spam folder" : ""}.
               </p>
             </div>
             <div className="oqueue">
@@ -119,13 +121,14 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
                     <div>
                       <b>{p.company}</b>
                       <div className="small muted">{where(p, true)}<span className="oemail">{p.email}</span>{p.phone && <> · <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></>}</div>
-                      <div className="small">“{m.subject}”</div>
+                      <div className="small">“{m.subject}”{p.sendError && <span className="ofind__err"> · last try failed: {p.sendError}</span>}</div>
                     </div>
                     <div className="oqueue__acts">
-                      <form action={markSentAction}><input type="hidden" name="id" value={p.id} /><button className="obtn obtn--xs">I sent it</button></form>
+                      {mailboxReady() && <SendOne id={p.id} from={mailboxAddress()} ready={Boolean(s.mailingAddress.trim())} />}
+                      {!mailboxReady() && <form action={markSentAction}><input type="hidden" name="id" value={p.id} /><button className="obtn obtn--xs">I sent it</button></form>}
                       <form action={backToReviewAction}><input type="hidden" name="id" value={p.id} /><button className="obtn obtn--ghost obtn--xs">Back to review</button></form>
                     </div>
-                    <ManualSend to={p.email} subject={m.subject} text={m.text} ready={Boolean(s.mailingAddress.trim())} />
+                    {!mailboxReady() && <ManualSend to={p.email} subject={m.subject} text={m.text} ready={Boolean(s.mailingAddress.trim())} />}
                   </div>
                 );
               })}
@@ -228,6 +231,13 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
+      {tab === "settings" && mailboxReady() && (
+        <div className="setgroup" style={{ marginTop: 8 }}>
+          <h3>Check the mailbox</h3>
+          <p>Sends a sample email from {mailboxAddress()} to you, and files a copy in its Sent folder.</p>
+          <SendTest />
+        </div>
+      )}
       {tab === "settings" && <SettingsForm s={s} />}
     </div>
   );
@@ -300,7 +310,10 @@ function SettingsForm({ s }: { s: Awaited<ReturnType<typeof getOutreachSettings>
           <label className="field"><span>Title (optional)</span><input name="senderTitle" className="input" defaultValue={s.senderTitle} /></label>
           <label className="field"><span>Mailing address</span><input name="mailingAddress" className="input" defaultValue={s.mailingAddress} placeholder="Street or PO box, city, province, postal code" /></label>
         </div>
-        <p className="small">Every email is sent by hand from the sender's own mailbox (Ready to send → Open in mail app). The CRM never sends cold emails itself. Keep it to about 5 to 10 a day.</p>
+        <p className="small">{mailboxReady()
+          ? <>Mailbox connected: <b>{mailboxAddress()}</b>. Each email goes out when you tap Send in Ready to send, one at a time, with a copy in that mailbox's Sent folder.</>
+          : <>No mailbox connected, so you send from your mail app (Ready to send → Open in mail app). To send from here, add OUTREACH_MAIL_HOST, OUTREACH_MAIL_USER and OUTREACH_MAIL_PASSWORD in Vercel.</>}{" "}Keep it to about 5 to 10 a day.</p>
+
       </div>
       <div className="setgroup">
         <h3>Wording</h3>
