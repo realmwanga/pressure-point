@@ -24,22 +24,16 @@ export type OutreachSettings = {
   senderName: string;
   senderTitle: string;
   mailingAddress: string; // CASL: every message must carry a valid mailing address
-  dailyCap: number;
-  autoSend: boolean; // the weekday job sends approved emails
   shopSubject: string;
   shopBody: string;
   buyerSubject: string;
   buyerBody: string;
 };
 
-export const HARD_CAP = 25;
-
 export const DEFAULT_OUTREACH: OutreachSettings = {
   senderName: "Jake Fehr",
   senderTitle: "",
   mailingAddress: "",
-  dailyCap: 5,
-  autoSend: false,
   shopSubject: "Laser work for {company}",
   shopBody: `{hello}
 
@@ -65,12 +59,12 @@ Would that be useful for {company}?`,
 export async function getOutreachSettings(): Promise<OutreachSettings> {
   const db = await getDb();
   const row = await db.query.settings.findFirst({ where: eq(t.settings.key, "outreach") });
-  return { ...DEFAULT_OUTREACH, ...((row?.value as Partial<OutreachSettings>) ?? {}) };
+  const { dailyCap: _c, autoSend: _a, ...saved } = (row?.value as Partial<OutreachSettings> & { dailyCap?: unknown; autoSend?: unknown }) ?? {};
+  return { ...DEFAULT_OUTREACH, ...saved };
 }
 
 export async function saveOutreachSettings(v: Partial<OutreachSettings>) {
-  const next = { ...(await getOutreachSettings()), ...v };
-  next.dailyCap = Math.max(0, Math.min(HARD_CAP, Math.round(Number(next.dailyCap) || 0)));
+  const { dailyCap: _c, autoSend: _a, ...next } = { ...(await getOutreachSettings()), ...v } as OutreachSettings & { dailyCap?: unknown; autoSend?: unknown };
   const db = await getDb();
   await db.insert(t.settings).values({ key: "outreach", value: next }).onConflictDoUpdate({ target: t.settings.key, set: { value: next } });
   return next;
@@ -240,25 +234,7 @@ export function footer(p: Pick<Prospect, "token" | "sourceUrl" | "company" | "do
 
 export const unsubscribeUrl = (token: string) => `${site.url}/u/${token}`;
 
-/* ---------------- send ---------------- */
-
-export const smtpReady = () => Boolean(process.env.OUTREACH_SMTP_URL && process.env.OUTREACH_FROM);
-/** Real prospects are only emailed from the live site, never from a preview or a laptop. */
-export const isLive = () => process.env.VERCEL_ENV === "production";
-
-const TZ: Record<string, string> = { ON: "America/Toronto", MB: "America/Winnipeg" };
-
-/** Weekday, 9:00 to 16:30 where they are, and not over the Christmas shutdown. */
-export function inBusinessHours(province: string | null, now = new Date()) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-CA", { timeZone: TZ[province ?? "ON"] ?? TZ.ON, weekday: "short", hour: "numeric", minute: "numeric", month: "numeric", day: "numeric", hourCycle: "h23" })
-      .formatToParts(now).map((x) => [x.type, x.value]),
-  );
-  const mins = Number(parts.hour) * 60 + Number(parts.minute);
-  const m = Number(parts.month), d = Number(parts.day);
-  const holiday = (m === 12 && d >= 24) || (m === 1 && d <= 2);
-  return !["Sat", "Sun"].includes(parts.weekday) && mins >= 9 * 60 && mins <= 16 * 60 + 30 && !holiday;
-}
+/* ---------------- counting ---------------- */
 
 export async function sentToday() {
   const db = await getDb();
@@ -279,77 +255,6 @@ export function renderEmail(p: Prospect, s: OutreachSettings, override?: { subje
   const para = (v: string) => v.split(/\n{2,}/).map((x) => `<p style="margin:0 0 14px">${link(x).replace(/\n/g, "<br>")}</p>`).join("");
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1d232a;max-width:560px">${para(d.body)}${para(f.sign)}<div style="margin-top:22px;font-size:11.5px;line-height:1.5;color:#7a838c">${para(f.legal)}</div></div>`;
   return { subject: d.subject, text, html };
-}
-
-export type SendOutcome = { id: string; company: string; ok: boolean; error?: string };
-
-async function transport() {
-  const nodemailer = (await import("nodemailer")).default;
-  return nodemailer.createTransport(process.env.OUTREACH_SMTP_URL!);
-}
-
-const fromHeader = (s: OutreachSettings) => `"${s.senderName.replace(/"/g, "")} | ${site.shortName}" <${process.env.OUTREACH_FROM}>`;
-
-/** Send one email to an address of ours, to see exactly what a business would get. */
-export async function sendTest(p: Prospect, to: string) {
-  if (!smtpReady()) throw new Error("No outreach mailbox is connected yet (OUTREACH_SMTP_URL, OUTREACH_FROM).");
-  const s = await getOutreachSettings();
-  const m = renderEmail(p, s);
-  await (await transport()).sendMail({ from: fromHeader(s), to, subject: `[TEST] ${m.subject}`, text: m.text, html: m.html });
-}
-
-/**
- * Send approved emails: only on the live site, only with a mailbox and a mailing address, weekdays
- * in business hours, no more than the daily cap, with a pause between each so it reads like a person.
- */
-export async function sendApproved(opts: { limit?: number; budgetMs?: number } = {}): Promise<{ sent: SendOutcome[]; note?: string }> {
-  const s = await getOutreachSettings();
-  if (!isLive()) return { sent: [], note: "Emails to businesses only go out from the live site (this is a preview)." };
-  if (!smtpReady()) return { sent: [], note: "No outreach mailbox is connected yet." };
-  if (!s.mailingAddress.trim()) return { sent: [], note: "Add the mailing address first: the law requires it in every email." };
-  const left = Math.min(s.dailyCap, HARD_CAP) - (await sentToday());
-  if (left <= 0) return { sent: [], note: `Today's limit of ${s.dailyCap} is reached.` };
-
-  const db = await getDb();
-  const queue = (await db.select().from(t.prospects).where(eq(t.prospects.status, "approved")).orderBy(t.prospects.reviewedAt).limit(60))
-    .filter((p) => inBusinessHours(p.province))
-    .slice(0, Math.min(left, opts.limit ?? left));
-  if (!queue.length) return { sent: [], note: "Nothing approved can go out right now (weekdays 9:00 to 4:30 their time)." };
-
-  const tx = await transport();
-  const started = Date.now();
-  const budget = opts.budgetMs ?? 240_000;
-  const sent: SendOutcome[] = [];
-  for (const [i, p] of queue.entries()) {
-    if (Date.now() - started > budget) break;
-    if (await isSuppressed(p.email)) {
-      await db.update(t.prospects).set({ status: "unsubscribed" }).where(eq(t.prospects.id, p.id));
-      continue;
-    }
-    // Claim it first so two runs can never send the same email twice.
-    const claimed = await db.update(t.prospects).set({ status: "sent", sentAt: new Date() })
-      .where(and(eq(t.prospects.id, p.id), eq(t.prospects.status, "approved"))).returning({ id: t.prospects.id });
-    if (!claimed.length) continue;
-    const m = renderEmail(p, s);
-    try {
-      const info = await tx.sendMail({
-        from: fromHeader(s), to: p.email, subject: m.subject, text: m.text, html: m.html,
-        headers: {
-          "List-Unsubscribe": `<${site.url}/api/u/${p.token}>, <mailto:${process.env.OUTREACH_FROM}?subject=unsubscribe>`,
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
-      });
-      await db.update(t.prospects).set({ sentFrom: process.env.OUTREACH_FROM, messageId: info.messageId ?? null, sendError: null }).where(eq(t.prospects.id, p.id));
-      sent.push({ id: p.id, company: p.company, ok: true });
-    } catch (e) {
-      const error = e instanceof Error ? e.message.slice(0, 300) : "send failed";
-      await db.update(t.prospects).set({ status: "approved", sentAt: null, sendError: error }).where(eq(t.prospects.id, p.id));
-      sent.push({ id: p.id, company: p.company, ok: false, error });
-      if (/auth|login|credentials|535|534/i.test(error)) break; // mailbox problem: stop, don't hammer it
-    }
-    if (i < queue.length - 1) await new Promise((r) => setTimeout(r, 9_000 + Math.random() * 9_000));
-  }
-  return { sent };
 }
 
 /* ---------------- lists for the CRM ---------------- */

@@ -6,7 +6,7 @@ import type { ProspectKind, ProspectStatus } from "@/db/schema";
 import { requireOps } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import {
-  addProspectByHand, draftFor, getOutreachSettings, isSuppressed, saveOutreachSettings, sendApproved, sendTest, suppress,
+  addProspectByHand, draftFor, getOutreachSettings, isSuppressed, saveOutreachSettings, suppress,
 } from "@/lib/outreach";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -80,37 +80,6 @@ export async function outcomeAction(fd: FormData) {
   revalidatePath(PATH);
 }
 
-export type SendState = { msg?: string; ok?: boolean } | null;
-
-export async function sendNowAction(_: SendState, fd: FormData): Promise<SendState> {
-  const u = await requireOps();
-  const limit = Math.max(1, Math.min(25, Number(str(fd, "limit")) || 5));
-  const r = await sendApproved({ limit, budgetMs: 200_000 });
-  const ok = r.sent.filter((x) => x.ok);
-  const bad = r.sent.filter((x) => !x.ok);
-  if (r.sent.length) await logActivity(`ops:${u}`, "outreach", "sent", `Sent ${ok.length} outreach email${ok.length === 1 ? "" : "s"}${bad.length ? `, ${bad.length} failed` : ""}`, `${PATH}?tab=sent`);
-  revalidatePath(PATH);
-  if (!r.sent.length) return { msg: r.note ?? "Nothing was sent." };
-  return {
-    ok: !bad.length,
-    msg: `Sent ${ok.length}${ok.length ? `: ${ok.map((x) => x.company).join(", ")}` : ""}.${bad.length ? ` Failed ${bad.length}: ${bad[0].error}` : ""}`,
-  };
-}
-
-export async function testAction(_: SendState, fd: FormData): Promise<SendState> {
-  const u = await requireOps();
-  const db = await getDb();
-  const p = await db.query.prospects.findFirst({ where: eq(t.prospects.id, str(fd, "id")) });
-  if (!p) return { msg: "Not found." };
-  const subject = str(fd, "subject"), body = str(fd, "body");
-  try {
-    await sendTest(subject && body ? { ...p, subject, body } : p, u);
-    return { ok: true, msg: `Test sent to ${u}.` };
-  } catch (e) {
-    return { msg: e instanceof Error ? e.message : "Test failed." };
-  }
-}
-
 export async function saveSettingsAction(fd: FormData) {
   const u = await requireOps();
   const before = await getOutreachSettings();
@@ -118,14 +87,12 @@ export async function saveSettingsAction(fd: FormData) {
     senderName: str(fd, "senderName").slice(0, 80) || before.senderName,
     senderTitle: str(fd, "senderTitle").slice(0, 80),
     mailingAddress: str(fd, "mailingAddress").slice(0, 200),
-    dailyCap: Number(str(fd, "dailyCap")),
-    autoSend: str(fd, "autoSend") === "on",
     shopSubject: str(fd, "shopSubject").slice(0, 200) || before.shopSubject,
     shopBody: str(fd, "shopBody").replace(/\r\n?/g, "\n").slice(0, 4000) || before.shopBody,
     buyerSubject: str(fd, "buyerSubject").slice(0, 200) || before.buyerSubject,
     buyerBody: str(fd, "buyerBody").replace(/\r\n?/g, "\n").slice(0, 4000) || before.buyerBody,
   });
-  const changed = (["autoSend", "dailyCap", "mailingAddress", "senderName"] as const).filter((k) => before[k] !== next[k]);
+  const changed = (["mailingAddress", "senderName"] as const).filter((k) => before[k] !== next[k]);
   const tpl = before.shopBody !== next.shopBody || before.buyerBody !== next.buyerBody || before.shopSubject !== next.shopSubject || before.buyerSubject !== next.buyerSubject;
   await logActivity(`ops:${u}`, "settings", "outreach_settings",
     `Outreach settings saved${changed.length ? `: ${changed.map((k) => `${k} ${String(before[k]) || "(empty)"} → ${String(next[k]) || "(empty)"}`).join(", ")}` : ""}${tpl ? " (email wording changed)" : ""}`, `${PATH}?tab=settings`);
@@ -161,4 +128,13 @@ export async function addByHandAction(prev: AddState, fd: FormData): Promise<Add
   await logActivity(`ops:${u}`, "outreach", "added", `Added ${company} to outreach`, PATH);
   revalidatePath(PATH);
   return { ok: true, msg: `Added ${company}. It's in To review below.${r.note ? ` ${r.note}` : ""}`, n: (prev?.n ?? 0) + 1 };
+}
+
+/** Remove a contact from the list. Anyone who asked to stop stays blocked, so they can never be added again. */
+export async function deleteProspectAction(fd: FormData) {
+  const u = await requireOps();
+  const db = await getDb();
+  const [p] = await db.delete(t.prospects).where(eq(t.prospects.id, str(fd, "id"))).returning();
+  if (p) await logActivity(`ops:${u}`, "outreach", "deleted", `Deleted ${p.company} (${p.email}) from the contacts`, `${PATH}?tab=contacts`);
+  revalidatePath(PATH);
 }

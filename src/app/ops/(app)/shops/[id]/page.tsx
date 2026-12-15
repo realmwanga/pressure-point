@@ -8,7 +8,8 @@ import { baseUrl } from "@/lib/jobs";
 import { MATERIAL_ROWS, laserSummary, smsHref } from "@/lib/shop-profile";
 import { ensureShopToken, welcomeText } from "@/lib/shops";
 import { CopyButton } from "@/components/ops/CopyButton";
-import { approveShopAction, saveShopAction, shopStatusAction } from "../../../actions";
+import { approveShopAction, deleteShopAction, saveShopAction, shopStatusAction } from "../../../actions";
+import { ConfirmDelete } from "@/components/ops/ConfirmDelete";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,9 +20,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 const REQ_TONE = { sent: "neutral", viewed: "info", quoted: "accent", declined: "err", awarded: "ok", not_awarded: "neutral", withdrawn: "neutral" } as const;
 
-export default async function ShopPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ approved?: string }> }) {
+export default async function ShopPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ approved?: string; err?: string }> }) {
   const { id } = await params;
-  const { approved: justApproved } = await searchParams;
+  const { approved: justApproved, err } = await searchParams;
   const isNew = id === "new";
   const data = isNew ? null : await getShop(id);
   if (!isNew && !data) notFound();
@@ -46,9 +47,11 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
             {s.status !== "approved" && <form action={approveShopAction.bind(null, s.id)}><button className="obtn obtn--accent">Approve</button></form>}
             {s.status === "approved" && <form action={shopStatusAction.bind(null, s.id)}><input type="hidden" name="status" value="paused" /><button className="obtn obtn--ghost">Pause</button></form>}
             {s.status === "applied" && <form action={shopStatusAction.bind(null, s.id)}><input type="hidden" name="status" value="declined" /><button className="obtn obtn--ghost">Not a fit</button></form>}
+            {data!.history.length === 0 && <form action={deleteShopAction.bind(null, s.id)}><ConfirmDelete label="Delete shop" cls="obtn obtn--ghost" /></form>}
           </div>
         )}
       </div>
+      {err && <div className="banner banner--warn"><span>{err}</span></div>}
 
       {s && s.status === "approved" && (
         <div className="welcome">

@@ -195,3 +195,17 @@ export function jobText(ref: string, summary: string, url: string, shipBy: strin
 }
 
 export { logEvent };
+
+/**
+ * Delete a shop for good. A shop that was ever asked to quote is kept, because the jobs it priced
+ * point at it: pause it or mark it "not a fit" instead.
+ */
+export async function deleteShop(id: string): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  const db = await getDb();
+  const shop = await db.query.shops.findFirst({ where: eq(t.shops.id, id) });
+  if (!shop) return { ok: false, error: "Shop not found." };
+  const used = await db.select({ id: t.shopRequests.id }).from(t.shopRequests).where(eq(t.shopRequests.shopId, id)).limit(1);
+  if (used.length) return { ok: false, error: `${shop.name} has quoted on jobs, so it can't be deleted. Pause it or mark it "Not a fit" instead.` };
+  await db.delete(t.shops).where(eq(t.shops.id, id)); // its uploaded files go with it (cascade)
+  return { ok: true, name: shop.name };
+}

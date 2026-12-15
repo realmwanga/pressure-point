@@ -12,7 +12,7 @@ import {
 import { getDb, schema as t } from "@/db";
 import { eq } from "drizzle-orm";
 import { toCents } from "@/lib/money";
-import { approveShop, setShopStatus } from "@/lib/shops";
+import { approveShop, deleteShop, setShopStatus } from "@/lib/shops";
 import type { JobStatus, ShopStatus } from "@/db/schema";
 import { markDrawingPaid, postDesignMessage, saveDesigner, sendBrief, sendDrawingBack, sendDrawingToCustomer, setNeedsDrawing, startDrawing } from "@/lib/designs";
 
@@ -173,6 +173,15 @@ export async function shopStatusAction(id: string, fd: FormData) {
   }
   revalidatePath("/ops/shops");
   revalidatePath(`/ops/shops/${id}`);
+}
+
+export async function deleteShopAction(id: string) {
+  const u = await requireOps();
+  const r = await deleteShop(id);
+  if (!r.ok) redirect(`/ops/shops/${id}?err=${encodeURIComponent(r.error)}`);
+  await logActivity(actor(u), "shop", "shop_delete", `Deleted shop ${r.name}`, "/ops/shops");
+  revalidatePath("/ops/shops");
+  redirect("/ops/shops");
 }
 
 /* ---------- settings ---------- */
