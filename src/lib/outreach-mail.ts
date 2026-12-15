@@ -9,7 +9,8 @@ import imapflow from "imapflow";
  * live in Jake's own mail exactly as if he had sent it from his mail app.
  *
  * Env: OUTREACH_MAIL_HOST (e.g. mail.pressurepoint.ca), OUTREACH_MAIL_USER (jake@pressurepoint.ca),
- * OUTREACH_MAIL_PASSWORD. Optional: OUTREACH_SMTP_PORT (465), OUTREACH_IMAP_PORT (993), OUTREACH_SENT_FOLDER.
+ * OUTREACH_MAIL_PASSWORD. Optional: OUTREACH_SMTP_PORT (465), OUTREACH_IMAP_PORT (993), OUTREACH_SENT_FOLDER,
+ * OUTREACH_MAIL_TLS_INSECURE=1 (accept the host's self-signed certificate).
  */
 const cfg = () => ({
   host: process.env.OUTREACH_MAIL_HOST?.trim() ?? "",
@@ -18,6 +19,9 @@ const cfg = () => ({
   smtpPort: Number(process.env.OUTREACH_SMTP_PORT) || 465,
   imapPort: Number(process.env.OUTREACH_IMAP_PORT) || 993,
   sentFolder: process.env.OUTREACH_SENT_FOLDER?.trim() || "",
+  // Still encrypted, but accepts a certificate that isn't valid for the host (cPanel's self-signed one).
+  // Only for when AutoSSL can't cover mail.<domain>; a valid certificate is better.
+  tls: process.env.OUTREACH_MAIL_TLS_INSECURE === "1" ? { rejectUnauthorized: false } : undefined,
 });
 
 export const mailboxReady = () => {
@@ -32,6 +36,7 @@ export type SendResult = { messageId: string; savedTo: string | null; saveError?
 function friendly(e: unknown) {
   const m = e instanceof Error ? e.message : String(e);
   if (/auth|535|534|credentials|login/i.test(m)) return "The mailbox refused the password. Check OUTREACH_MAIL_USER and OUTREACH_MAIL_PASSWORD in Vercel.";
+  if (/self[- ]signed|certificate|CERT_|altnames/i.test(m)) return "The mail server's security certificate isn't valid for OUTREACH_MAIL_HOST. Run AutoSSL in cPanel for mail.pressurepoint.ca, or set OUTREACH_MAIL_TLS_INSECURE=1 in Vercel.";
   if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(m)) return "Couldn't find the mail server. Check OUTREACH_MAIL_HOST in Vercel.";
   if (/ETIMEDOUT|ECONNREFUSED|ECONNRESET|timeout/i.test(m)) return "Couldn't reach the mail server. Try again in a minute.";
   return m.slice(0, 300);
@@ -56,7 +61,7 @@ export async function sendFromMailbox(m: Outgoing): Promise<SendResult> {
   const messageId = /^Message-ID:\s*(<[^>]+>)/im.exec(raw.toString("utf8", 0, 4000))?.[1] ?? "";
 
   const tx = nodemailer.createTransport({
-    host: c.host, port: c.smtpPort, secure: c.smtpPort === 465, auth: { user: c.user, pass: c.pass },
+    host: c.host, port: c.smtpPort, secure: c.smtpPort === 465, auth: { user: c.user, pass: c.pass }, tls: c.tls,
     connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000,
   });
   try {
@@ -68,7 +73,7 @@ export async function sendFromMailbox(m: Outgoing): Promise<SendResult> {
   }
 
   // The email is out. Filing the copy is best effort: a failure here must not make anyone send it twice.
-  const client = new imapflow.ImapFlow({ host: c.host, port: c.imapPort, secure: true, auth: { user: c.user, pass: c.pass }, logger: false, connectionTimeout: 15_000 });
+  const client = new imapflow.ImapFlow({ host: c.host, port: c.imapPort, secure: true, auth: { user: c.user, pass: c.pass }, tls: c.tls, logger: false, connectionTimeout: 15_000 });
   try {
     await client.connect();
     const path = await sentPath(client, c.sentFolder);
