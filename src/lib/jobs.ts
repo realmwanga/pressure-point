@@ -418,6 +418,9 @@ export async function awardShop(jobId: string, requestId: string, actor: string)
   const r = full.requests.find((x) => x.r.id === requestId);
   if (!r) return;
   await logEvent(jobId, actor, "awarded", `Awarded to ${r.shop.name} at ${money(r.r.totalCents ?? 0)}.`);
+  // PP-QC: every awarded job gets an inspection plan and a shop-floor link.
+  const { ensureQcPlan } = await import("./qc");
+  await ensureQcPlan(jobId, actor).catch((e) => console.error("[qc] plan", e));
   const origin = await baseUrl();
   await sendSafe({
     to: [r.shop.email],
@@ -500,6 +503,11 @@ export async function shopProgress(token: string, status: "in_production" | "rea
   const shop = await db.query.shops.findFirst({ where: eq(t.shops.id, req.shopId) });
   const job = await db.query.jobs.findFirst({ where: eq(t.jobs.id, req.jobId) });
   if (!job || !["ordered", "in_production", "ready"].includes(job.status)) throw new Error("Not available");
+  if (status === "ready") {
+    const { qcBlocker } = await import("./qc");
+    const why = await qcBlocker(job.id, true);
+    if (why) throw new Error(why);
+  }
   await setStatus(req.jobId, status, `shop:${shop?.name}`, { note, notify: true });
   const origin = await baseUrl();
   await sendSafe({ to: team(), subject: `${job.ref}: ${shop?.name} marked ${status.replace("_", " ")}`, html: layout({ heading: `${esc(shop?.name)}: ${status === "ready" ? "parts ready" : "in production"}`, intro: esc(note), cta: { href: `${origin}/ops/jobs/${job.id}`, label: "Open job" } }), text: `${job.ref} ${status}` });

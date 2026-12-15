@@ -18,7 +18,7 @@ export const MAX_BYTES = MAX_FILE_MB * 1024 * 1024;
 
 /** Upload folders are namespaced per form draft: `<kind>/<draftId>/<file>` */
 export const DRAFT_RE = /^[a-z0-9-]{16,64}$/;
-export const KINDS = ["rfq", "shops", "design"] as const;
+export const KINDS = ["rfq", "shops", "design", "qc"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export function pathFor(kind: Kind, draftId: string, name: string) {

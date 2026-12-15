@@ -643,3 +643,29 @@
 .oadd summary { cursor: pointer; }
 .oadd__form { display: grid; gap: 12px; margin-top: 10px; }
 .oadd__grid { display: grid; gap: 10px 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+
+/* ---------- PP-QC (job page) ---------- */
+.qc-exact, .qc-ok { color: #1f8a4c; }
+.qc-out { color: #c8211b; }
+.qcp__head { padding: 12px 14px; background: #fbfaf7; border: 1px solid var(--rule-soft); border-left: 3px solid #1f8a4c; }
+.qcp__head--hold { border-left-color: #c8211b; background: #fff5f4; }
+.qcp__stats { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-family: var(--font-mono); font-size: 12.5px; }
+.qcp__hold { margin-top: 10px; border-left-color: #c8211b; background: #fff5f4; }
+.qcp__decide { display: grid; gap: 6px; margin-top: 10px; }
+.qcp__dform { display: grid; grid-template-columns: 1fr 250px; gap: 6px; align-items: center; }
+.qcp__dform:last-child { grid-template-columns: 1.4fr 1fr 250px; }
+@media (max-width: 700px) { .qcp__dform, .qcp__dform:last-child { grid-template-columns: 1fr; } }
+.qcp__parts { display: grid; gap: 14px; margin-top: 14px; }
+.qcp__ptitle { display: block; margin-bottom: 6px; }
+.qcp__table td, .qcp__table th { padding: 7px 10px; }
+.qcp__cell i { font-style: normal; font-size: 11px; }
+.qcp__cell.qc-exact, .qcp__cell.qc-ok { color: #1f8a4c; background: #f0f8f2; }
+.qcp__cell.qc-ok i { color: #e07b00; }
+.qcp__cell.qc-out { color: #c8211b; background: #fdeceb; font-weight: 700; }
+.qcp__add { display: grid; gap: 8px; margin-top: 8px; max-width: 560px; }
+.qcp__photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
+.qcp__photos a { display: grid; gap: 3px; text-decoration: none; color: var(--ink-3); font-size: 11px; }
+.qcp__photos img, .qcp__photos a > span { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--paper-2); display: grid; place-items: center; overflow: hidden; }
+.qcp__photos em { font-style: normal; }
+.qcp__closed { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; display: grid; gap: 4px; }
+.qcp__block { margin: 0 0 8px; padding: 8px 12px; background: #fff5f4; border-left: 3px solid #c8211b; font-size: 13.5px; }

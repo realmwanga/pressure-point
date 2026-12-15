@@ -18,6 +18,8 @@ import {
   drawingPaidAction, startDrawingAction, teamDesignMessageAction,
 } from "../../../actions";
 import { QuoteBuilder } from "./QuoteBuilder";
+import { QcPanel } from "./QcPanel";
+import { getQc } from "@/lib/qc";
 import { rankShops, smsHref } from "@/lib/shop-profile";
 import { jobText } from "@/lib/shops";
 
@@ -29,12 +31,15 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 const REQ_TONE = { sent: "neutral", viewed: "info", quoted: "accent", declined: "err", awarded: "ok", not_awarded: "neutral", withdrawn: "neutral" } as const;
 const Q_TONE = { draft: "neutral", sent: "info", accepted: "ok", declined: "err", superseded: "neutral" } as const;
 
+const awardedReq = <R extends { r: { status: string } }>(reqs: R[]) => reqs.find((x) => x.r.status === "awarded");
+
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const full = await getJob(id);
   if (!full) notFound();
   const { job, customer, parts, files, requests, quotes, events } = full;
-  const [settings, shops, origin, links, rounds, designer] = await Promise.all([getPricing(), listShops(), baseUrl(), fileLinks(files), designsFor(id), getDesigner()]);
+  const [settings, shops, origin, links, rounds, designer, qc] = await Promise.all([getPricing(), listShops(), baseUrl(), fileLinks(files), designsFor(id), getDesigner(), getQc(id)]);
+  const qcHold = (qc?.openHolds.length ?? 0) > 0;
   const drew = job.status === "drawing" || rounds.length > 0;
   const round = rounds[0] ?? null; // latest drawing round
   const openRound = round && OPEN.includes(round.status) ? round : null;
@@ -465,6 +470,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             </section>
           )}
 
+          {/* ---------- PP-QC ---------- */}
+          {(qc || (awardedReq(requests) && stage >= stageIndex("ordered"))) && !closed && (
+            <QcPanel jobId={job.id} q={qc} parts={parts} origin={origin} canSetUp={!!awardedReq(requests)} />
+          )}
+
           {/* ---------- production & delivery ---------- */}
           {stage >= stageIndex("ordered") && !closed && (
             <section className="osec">
@@ -479,8 +489,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                   {job.trackingNumber && <div><dt>Tracking</dt><dd>{job.trackingUrl ? <a href={job.trackingUrl} target="_blank">{job.carrier} {job.trackingNumber}</a> : `${job.carrier ?? ""} ${job.trackingNumber}`}</dd></div>}
                 </dl>
                 <div className="prod__steps">
+                  {qcHold && stage < stageIndex("shipped") && <p className="qcp__block"><a href="#qc">Quality hold</a>: decide it in Quality check before marking ready or shipped.</p>}
                   {(["in_production", "ready"] as const).map((s) =>
-                    stage < stageIndex(s) ? (
+                    stage < stageIndex(s) && !(qcHold && s === "ready") ? (
                       <form key={s} action={statusAction.bind(null, job.id)} className="prod__step">
                         <input type="hidden" name="status" value={s} />
                         <input name="note" className="input" placeholder="Note for the customer (optional)" />
@@ -489,7 +500,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                       </form>
                     ) : null,
                   )}
-                  {stage < stageIndex("shipped") && (
+                  {stage < stageIndex("shipped") && !qcHold && (
                     <form action={statusAction.bind(null, job.id)} className="prod__step prod__ship">
                       <input type="hidden" name="status" value="shipped" />
                       <div className="grid g-2">

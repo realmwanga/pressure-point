@@ -113,6 +113,11 @@ export async function statusAction(jobId: string, fd: FormData) {
   const u = await requireOps();
   const status = str(fd, "status") as JobStatus;
   if (!STATUSES.includes(status)) throw new Error("Bad status");
+  if (status === "ready" || status === "shipped") {
+    const { qcBlocker } = await import("@/lib/qc");
+    const why = await qcBlocker(jobId, false);
+    if (why) throw new Error(why);
+  }
   await setStatus(jobId, status, actor(u), {
     carrier: str(fd, "carrier"), trackingNumber: str(fd, "trackingNumber"), trackingUrl: str(fd, "trackingUrl"),
     eta: str(fd, "eta"), note: str(fd, "note"), reason: str(fd, "reason"), notify: fd.get("notify") === "on",
@@ -261,5 +266,48 @@ export async function teamDesignMessageAction(jobId: string, fd: FormData) {
   const text = str(fd, "text").slice(0, 3000);
   if (!text) return;
   await postDesignMessage(jobId, `team:${u}`, text);
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+/* ---------- PP-QC ---------- */
+
+const num = (fd: FormData, k: string) => Number(str(fd, k).replace(",", "."));
+function checkInput(fd: FormData) {
+  const v = { label: str(fd, "label").slice(0, 80), how: str(fd, "how").slice(0, 200), nominal: num(fd, "nominal"), tolMinus: Math.abs(num(fd, "tolMinus")), tolPlus: Math.abs(num(fd, "tolPlus")), exact: Math.abs(num(fd, "exact")) };
+  if (!v.label) throw new Error("Name the check, e.g. Hole diameter");
+  if (![v.nominal, v.tolMinus, v.tolPlus, v.exact].every(Number.isFinite)) throw new Error("Target and tolerances must be numbers");
+  return v;
+}
+
+export async function qcSetupAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  const { ensureQcPlan } = await import("@/lib/qc");
+  await ensureQcPlan(jobId, actor(u), str(fd, "unit") === "in" ? "in" : "mm");
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function qcSettingsAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  const { setQcSettings } = await import("@/lib/qc");
+  await setQcSettings(jobId, { samples: num(fd, "samples"), unit: str(fd, "unit") === "in" ? "in" : "mm" }, actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function qcCheckAction(jobId: string, fd: FormData) {
+  const u = await requireOps();
+  const { addCheck, removeCheck, reviseCheck } = await import("@/lib/qc");
+  const op = str(fd, "op");
+  if (op === "remove") await removeCheck(jobId, str(fd, "checkId"), actor(u));
+  else if (op === "add") await addCheck(jobId, str(fd, "partId"), checkInput(fd), actor(u));
+  else await reviseCheck(jobId, str(fd, "checkId"), checkInput(fd), actor(u));
+  revalidatePath(`/ops/jobs/${jobId}`);
+}
+
+export async function qcDecideAction(jobId: string, holdId: string, fd: FormData) {
+  const u = await requireOps();
+  const { decideHold } = await import("@/lib/qc");
+  const decision = str(fd, "decision");
+  if (!["remake", "rework", "accept", "remeasure"].includes(decision)) throw new Error("Pick a decision");
+  await decideHold(jobId, holdId, { decision: decision as "remake", note: str(fd, "note"), customerOk: str(fd, "customerOk") }, actor(u));
   revalidatePath(`/ops/jobs/${jobId}`);
 }

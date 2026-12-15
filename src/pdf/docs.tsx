@@ -1,5 +1,5 @@
 import "server-only";
-import { Text, View } from "@react-pdf/renderer";
+import { Image, Text, View } from "@react-pdf/renderer";
 import type { Customer, Design, EventRow, FileRow, Job, Part, Quote, Shop, ShopRequest } from "@/db/schema";
 import { money } from "@/lib/money";
 import { addDays } from "@/lib/pricing";
@@ -109,9 +109,11 @@ const mmOf = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(2)} m` : `${Math.
  * Everything a shop needs to run the job, in one document to print: the order, every part on its own page
  * with a large drawing and its numbers, and (appended by the route) the job's PDF drawings and photos.
  */
-export function ShopSheetPdf({ req, shop, job, parts, files, attached = [], skipped = [] }: {
+export type PacketQc = { qr: string; url: string; samples: string[]; checks: { partId: string; letter: string; label: string; target: string }[] };
+
+export function ShopSheetPdf({ req, shop, job, parts, files, attached = [], skipped = [], qc }: {
   req: ShopRequest; shop: Shop; job: { ref: string; status: string; requiredBy: string | null; certifications: string[]; nda: boolean; delivery: string }; parts: Part[]; files: FileRow[];
-  attached?: string[]; skipped?: string[];
+  attached?: string[]; skipped?: string[]; qc?: PacketQc | null;
 }) {
   const po = req.status === "awarded";
   const f = fileOf(files);
@@ -135,6 +137,17 @@ export function ShopSheetPdf({ req, shop, job, parts, files, attached = [], skip
           ["Total pierces", runPierce ? runPierce.toLocaleString() : ""],
         ]} />
       </View>
+      {qc ? (
+        <View style={[s.row, { marginTop: 14, borderWidth: 1.5, borderColor: C.navy, padding: 10, alignItems: "center" }]} wrap={false}>
+          <Image src={qc.qr} style={{ width: 84, height: 84 }} />
+          <View style={{ marginLeft: 14, flex: 1 }}>
+            <Text style={s.label}>Quality check · PP-QC</Text>
+            <Text style={{ fontSize: 12, fontWeight: 700, marginTop: 3 }}>Scan to measure the parts on your phone</Text>
+            <Text style={{ color: C.ink2, marginTop: 3 }}>Measure the {qc.samples.join(", ").toLowerCase()} piece of every part. Green is good, red stops the job until we decide. Add photos and where you put the finished parts. No prices on the QC sheet.</Text>
+            <Text style={{ fontFamily: "Mono", fontSize: 7.5, color: C.ink3, marginTop: 4 }}>{qc.url}</Text>
+          </View>
+        </View>
+      ) : null}
       {job.nda ? <Text style={s.note}>Confidential drawings. Do not share or reuse.</Text> : null}
       {req.message ? <Text style={s.note}>From {site.shortName}: {req.message}</Text> : null}
       {req.shopNotes ? <Text style={[s.note, { backgroundColor: "#eef2f6" }]}>Your notes: {req.shopNotes}</Text> : null}
@@ -180,7 +193,14 @@ export function ShopSheetPdf({ req, shop, job, parts, files, attached = [], skip
               ["Pierces / run", d ? (d.pierces * p.quantity).toLocaleString() : ""],
               ["File", file ? `${job.ref}-P${p.idx}.${file.ext}` : "No file"],
             ]} />
-            {d ? <PartDrawing dxf={d} height={400} /> : <Text style={[s.note, { marginTop: 16 }]}>{file ? `The drawing for this part is a ${file.ext.toUpperCase()} file${file.ext === "pdf" ? ", included at the back of this packet" : ": download it from the job link"}.` : "No drawing for this part yet."}</Text>}
+            {qc && qc.checks.some((c) => c.partId === p.id) ? (
+              <View style={{ marginTop: 8 }} wrap={false}>
+                <Text style={[s.label, { marginBottom: 3 }]}>QC checks · enter them on the QC sheet (this is the paper backup)</Text>
+                <Table cols={[{ h: "", w: 6, mono: true }, { h: "Check", w: 34 }, { h: "Target", w: 24, mono: true }, ...qc.samples.map((l) => ({ h: l, w: 36 / qc.samples.length, align: "right" as const }))]}
+                  rows={qc.checks.filter((c) => c.partId === p.id).map((c) => [c.letter, c.label, c.target, ...qc.samples.map(() => "______")])} />
+              </View>
+            ) : null}
+            {d ? <PartDrawing dxf={d} height={qc ? 300 : 400} /> : <Text style={[s.note, { marginTop: 16 }]}>{file ? `The drawing for this part is a ${file.ext.toUpperCase()} file${file.ext === "pdf" ? ", included at the back of this packet" : ": download it from the job link"}.` : "No drawing for this part yet."}</Text>}
           </View>
         );
       })}

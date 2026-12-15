@@ -5,6 +5,7 @@ import { z } from "zod/v4";
 import { getDb, schema as t } from "@/db";
 import { and, desc, eq, gt } from "drizzle-orm";
 import { getJob, getPricing, listJobs, listShops } from "./jobs";
+import { qcSummary } from "./qc";
 import { money } from "./money";
 import { laserSummary, rankShops, thicknessSummary } from "./shop-profile";
 import { site } from "./site";
@@ -60,7 +61,7 @@ function tools() {
     }),
     betaZodTool({
       name: "get_job",
-      description: "Everything about one job: customer, parts (material, thickness, qty, size), which shops were asked and their prices, quotes sent, and the recent timeline.",
+      description: "Everything about one job: customer, parts (material, thickness, qty, size), which shops were asked and their prices, quotes sent, quality check (PP-QC: readings, open holds, WHERE THE FINISHED PARTS ARE at the shop), and the recent timeline. Use for 'where are the parts for PP-xxxx'.",
       inputSchema: z.object({ ref: z.string().describe("Job ref like PP-1004") }),
       run: async ({ ref }) => {
         const db = await getDb();
@@ -78,6 +79,7 @@ function tools() {
           }),
           shops: f.requests.map(({ r, shop }) => ({ shop: shop.name, status: r.status, price: r.totalCents != null ? money(r.totalCents) : null, days: r.leadDays, note: r.shopNotes, asked: r.sentAt.toISOString().slice(0, 10) })),
           quotes: f.quotes.map((q) => ({ number: q.number, status: q.status, subtotal: money(q.subtotalCents), total: money(q.totalCents), cost: money(q.costCents), margin: money(q.subtotalCents - q.costCents), leadDays: q.leadDays, validUntil: q.validUntil })),
+          qualityCheck: await qcSummary(job.id),
           timeline: f.events.slice(0, 15).map((e) => `${e.at.toISOString().slice(0, 16)} ${e.actor}: ${e.message}`),
         });
       },
