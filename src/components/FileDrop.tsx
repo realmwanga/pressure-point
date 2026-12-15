@@ -17,7 +17,7 @@ export type FileItem = {
 };
 
 type Props = {
-  kind: "rfq" | "shops" | "design";
+  kind: "rfq" | "shops" | "design" | "qc";
   draftId: string;
   mode: UploadMode;
   items: FileItem[];

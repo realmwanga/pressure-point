@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema as t } from "@/db";
 import { declineShopRequest, recordShopQuote, shopProgress } from "@/lib/jobs";
 import { toCents } from "@/lib/money";
+import { officeReport } from "@/lib/qc";
 
 /**
  * Actions for the shop job page. The token in the URL is the only credential,
@@ -46,6 +47,15 @@ export async function shopProgressAction(token: string, fd: FormData) {
   if (status !== "in_production" && status !== "ready") return;
   try {
     await shopProgress(token, status, str(fd, "note"));
+  } catch (e) {
+    back(token, (e as Error).message);
+  }
+  back(token);
+}
+
+export async function shopOfficeReportAction(token: string, fd: FormData) {
+  try {
+    await officeReport(token, str(fd, "problem", 1000));
   } catch (e) {
     back(token, (e as Error).message);
   }

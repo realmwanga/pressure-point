@@ -6,7 +6,10 @@ import { money } from "@/lib/money";
 import { addDays } from "@/lib/pricing";
 import { shopJobByToken } from "@/lib/portal";
 import { site } from "@/lib/site";
-import { shopDeclineAction, shopProgressAction, shopQuoteAction } from "../actions";
+import { shopDeclineAction, shopOfficeReportAction, shopProgressAction, shopQuoteAction } from "../actions";
+import { getQc, whoQc } from "@/lib/qc";
+import { baseUrl } from "@/lib/jobs";
+import QRCode from "qrcode";
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }) {
   const d = await shopJobByToken((await params).token, false);
@@ -31,6 +34,10 @@ export default async function ShopJob({ params, searchParams }: { params: Promis
   const qty = parts.reduce((s, p) => s + p.quantity, 0);
   const home = shop.token ? `/shop/${shop.token}` : undefined;
   const hst = shop.hstNumber ? Math.round((req.totalCents ?? 0) * 0.13) : 0;
+  // PP-QC office view (Point 3): only once the job is the shop's.
+  const q = awarded ? await getQc(req.jobId) : null;
+  const floorUrl = q ? `${await baseUrl()}/f/${q.qc.token}` : null;
+  const qr = floorUrl ? await QRCode.toString(floorUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" }) : null;
 
   const head = (() => {
     if (awarded) {
@@ -69,6 +76,39 @@ export default async function ShopJob({ params, searchParams }: { params: Promis
                 <button className="bb bb--accent">{job.status === "ordered" ? "Start cutting →" : "Ready for pickup →"}</button>
                 {job.status === "in_production" && <input name="note" className="input" placeholder="Optional: skids, weight, pickup hours" />}
               </form>
+            )}
+            {q && floorUrl && (
+              <div className={`qco${q.openHolds.length ? " qco--hold" : ""}`} id="qc">
+                <span className="field-label">Quality check (PP-QC)</span>
+                {q.openHolds.length > 0 && <div className="sx-banner" style={{ marginTop: 0 }}>Quality hold: {q.openHolds.map((h) => h.problem).join(" · ")}. Don’t ship until we decide.</div>}
+                <div className="qco__stats">
+                  <span><b>{q.stats.done}</b>/{q.stats.total} readings</span>
+                  <span style={{ color: "var(--ok)" }}>✓✓ {q.stats.exact}</span>
+                  <span style={{ color: "var(--ok)" }}>✓ {q.stats.ok}</span>
+                  <span style={{ color: "var(--err)" }}>✗ {q.stats.out}</span>
+                  {q.stats.corrections > 0 && <span>{q.stats.corrections} corrected</span>}
+                  {q.qc.round > 1 && <span>round {q.qc.round}</span>}
+                </div>
+                {q.qc.location && <span>Parts at: <b>{q.qc.location}</b></span>}
+                <div className="qco__qr">
+                  <span dangerouslySetInnerHTML={{ __html: qr! }} />
+                  <span>Your floor measures the parts on the QC sheet: scan this, or print the job details, it’s on page 1. No prices on that sheet.</span>
+                </div>
+                <a href={floorUrl} className="bb bb--sm">Open the QC sheet →</a>
+                {q.log.length > 0 && (
+                  <details>
+                    <summary className="mini-link" style={{ cursor: "pointer" }}>Floor entries ({q.log.length})</summary>
+                    <ol className="qcf__log">{q.log.slice(0, 30).map((l) => <li key={l.id}><span>{l.at.toLocaleString("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} · {whoQc(l.actor)}</span>{l.message}</li>)}</ol>
+                  </details>
+                )}
+                <details>
+                  <summary className="mini-link" style={{ cursor: "pointer" }}>Report an issue to Pressure Point</summary>
+                  <form action={shopOfficeReportAction.bind(null, token)} className="wz__fields" style={{ marginTop: 8 }}>
+                    <textarea name="problem" className="textarea" rows={3} required placeholder="e.g. material came in at 0.120 instead of 0.135" />
+                    <button className="bb bb--sm">Send · puts the job on hold</button>
+                  </form>
+                </details>
+              </div>
             )}
             <div className="paid" style={{ marginTop: 18 }}>
               <span className="field-label" style={{ color: "var(--ok)" }}>You get paid</span>

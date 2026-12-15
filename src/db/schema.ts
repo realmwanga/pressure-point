@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 
 const id = () => text("id").primaryKey();
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -396,3 +396,132 @@ export const outreachSuppress = pgTable("outreach_suppress", {
   reason: text("reason").notNull(),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ---------------- PP-QC: shop quality control ---------------- */
+
+/**
+ * One row per job that has a QC plan. `token` is the shop-floor link (/f/<token>, also printed as a QR):
+ * the floor sees parts, checks and its own readings, never prices or the customer.
+ * `round` goes up when Pressure Point orders a remake or rework; earlier rounds stay in the record.
+ */
+export type QcUnit = "mm" | "in";
+export const qcJobs = pgTable("qc_jobs", {
+  jobId: text("job_id").primaryKey().references(() => jobs.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  unit: text("unit").$type<QcUnit>().notNull().default("mm"),
+  samples: integer("samples").notNull().default(3), // pieces measured per part: first, middle, last
+  round: integer("round").notNull().default(1),
+  location: text("location"), // where the finished parts are sitting, e.g. "Bay 3, rack B"
+  locationBy: text("location_by"),
+  locationAt: timestamp("location_at", { withTimezone: true }),
+  createdAt: created(),
+});
+
+/** The inspection plan: what to measure on each part. Editing a check that has readings retires it and adds the next revision. */
+export const qcChecks = pgTable(
+  "qc_checks",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    partId: text("part_id").notNull().references(() => parts.id, { onDelete: "cascade" }),
+    idx: integer("idx").notNull(), // order on the sheet; letter A, B, C... per part
+    label: text("label").notNull(),
+    how: text("how"), // how / where to measure it
+    nominal: doublePrecision("nominal").notNull(),
+    tolMinus: doublePrecision("tol_minus").notNull(),
+    tolPlus: doublePrecision("tol_plus").notNull(),
+    exact: doublePrecision("exact").notNull(), // within this of the target counts as exact (gauge resolution)
+    rev: integer("rev").notNull().default(1),
+    active: boolean("active").notNull().default(true),
+    replacesId: text("replaces_id"),
+    createdBy: text("created_by").notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("qc_checks_job_idx").on(t.jobId)],
+);
+export type QcCheck = typeof qcChecks.$inferSelect;
+
+/**
+ * Every reading ever entered. Never updated or deleted: a correction is a new row that `replaces` the old one,
+ * and "measure again" is a void row. The current value of a cell is the newest row for (check, sample, round).
+ */
+export type QcResult = "exact" | "ok" | "out" | "void";
+export const qcReadings = pgTable(
+  "qc_readings",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    checkId: text("check_id").notNull().references(() => qcChecks.id, { onDelete: "cascade" }),
+    sample: integer("sample").notNull(), // 1..samples
+    round: integer("round").notNull(),
+    value: doublePrecision("value"),
+    result: text("result").$type<QcResult>().notNull(),
+    replacesId: text("replaces_id"),
+    by: text("by").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("qc_readings_job_idx").on(t.jobId)],
+);
+export type QcReading = typeof qcReadings.$inferSelect;
+
+export type QcPhotoStage = "first" | "finished" | "packed" | "problem";
+export const qcPhotos = pgTable(
+  "qc_photos",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    stage: text("stage").$type<QcPhotoStage>().notNull(),
+    name: text("name").notNull(),
+    pathname: text("pathname").notNull(),
+    size: integer("size").notNull(),
+    by: text("by").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("qc_photos_job_idx").on(t.jobId)],
+);
+export type QcPhoto = typeof qcPhotos.$inferSelect;
+
+/**
+ * Quality holds. Opened by an out-of-tolerance reading (auto), or a problem reported by the floor or the shop office.
+ * While one is open the shop cannot mark the job ready. Only Pressure Point closes it, with a decision
+ * (an auto hold also closes itself when the floor corrects a mistyped reading).
+ */
+export type QcDecision = "corrected" | "remake" | "rework" | "accept" | "remeasure";
+export const qcHolds = pgTable(
+  "qc_holds",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    source: text("source").$type<"reading" | "floor" | "office">().notNull(),
+    readingId: text("reading_id"),
+    problem: text("problem"), // what the floor or office said
+    reportedAt: timestamp("reported_at", { withTimezone: true }), // when someone confirmed it as a real problem (team emailed)
+    openedBy: text("opened_by").notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+    decision: text("decision").$type<QcDecision>(),
+    decisionNote: text("decision_note"),
+    customerOk: text("customer_ok"), // for "accept": who at the customer agreed, how and when
+    decidedBy: text("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [index("qc_holds_job_idx").on(t.jobId)],
+);
+export type QcHold = typeof qcHolds.$inferSelect;
+
+/** Permanent QC history: every reading, correction, photo, hold, decision, spec revision and location. Append only. */
+export const qcLog = pgTable(
+  "qc_log",
+  {
+    id: id(),
+    jobId: text("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    actor: text("actor").notNull(), // "floor:<name>" | "office:<shop>" | "ops:<email>" | "system"
+    kind: text("kind").notNull(),
+    message: text("message").notNull(),
+    round: integer("round"),
+  },
+  (t) => [index("qc_log_job_idx").on(t.jobId)],
+);
+export type QcLogRow = typeof qcLog.$inferSelect;
