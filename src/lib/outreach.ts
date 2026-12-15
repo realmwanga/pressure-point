@@ -10,10 +10,9 @@ import { site } from "./site";
  * Cold outreach to laser shops (supply) and businesses that buy laser-cut parts (demand)
  * in Ontario and Manitoba.
  *
- *   find     Claude searches the web for one segment in one area and returns businesses with the
- *            address each one publishes on its own website.
- *   check    Our server opens that page itself and keeps the business only if the address is really
- *            there, the page doesn't refuse unsolicited email, and the domain takes mail.
+ *   add      A person finds a business themselves and adds its name and published email (free).
+ *   check    The domain must take mail; if they give the page where the address is shown, our server
+ *            opens it and refuses the business if the page says no unsolicited email.
  *   review   A person reads every email and approves or skips it. Nothing is sent before that.
  *   send     Approved emails go out from a normal mailbox (SMTP, not Resend), a few per weekday,
  *            in business hours, with our address and a working unsubscribe link (CASL).
@@ -26,13 +25,11 @@ export type OutreachSettings = {
   senderTitle: string;
   mailingAddress: string; // CASL: every message must carry a valid mailing address
   dailyCap: number;
-  autoFind: boolean; // the morning job finds new businesses to review
   autoSend: boolean; // the weekday job sends approved emails
   shopSubject: string;
   shopBody: string;
   buyerSubject: string;
   buyerBody: string;
-  cursor: number; // where the morning job is in the list of searches
 };
 
 export const HARD_CAP = 25;
@@ -42,7 +39,6 @@ export const DEFAULT_OUTREACH: OutreachSettings = {
   senderTitle: "",
   mailingAddress: "",
   dailyCap: 5,
-  autoFind: false,
   autoSend: false,
   shopSubject: "Laser work for {company}",
   shopBody: `{hello}
@@ -64,7 +60,6 @@ I'm {sender} with Pressure Point Procurement. We get flat steel, stainless and a
 If you have parts coming up, you can send them here: {quote_link}
 
 Would that be useful for {company}?`,
-  cursor: 0,
 };
 
 export async function getOutreachSettings(): Promise<OutreachSettings> {
@@ -79,50 +74,6 @@ export async function saveOutreachSettings(v: Partial<OutreachSettings>) {
   const db = await getDb();
   await db.insert(t.settings).values({ key: "outreach", value: next }).onConflictDoUpdate({ target: t.settings.key, set: { value: next } });
   return next;
-}
-
-/* ---------------- who we look for ---------------- */
-
-export type Area = { city: string; province: "ON" | "MB" };
-const ON = (city: string): Area => ({ city, province: "ON" });
-const MB = (city: string): Area => ({ city, province: "MB" });
-
-export const AREAS: Area[] = [
-  MB("Winnipeg"), ON("Kitchener-Waterloo"), ON("Hamilton"), MB("Steinbach"), ON("London"), ON("Guelph"),
-  ON("Cambridge"), MB("Brandon"), ON("Mississauga"), ON("Brampton"), MB("Winkler and Morden"), ON("Vaughan"),
-  ON("Burlington and Oakville"), ON("St. Catharines and Niagara"), MB("Portage la Prairie"), ON("Windsor"),
-  ON("Barrie"), ON("Brantford"), ON("Woodstock"), ON("Oshawa and Durham Region"), ON("Toronto"), ON("Stratford"),
-];
-
-export const SEGMENTS: Record<ProspectKind, { key: string; label: string; brief: string }[]> = {
-  shop: [
-    { key: "laser shop", label: "Laser cutting shops", brief: "job shops and metal fabricators that run their own CNC laser (fibre or CO2) and cut sheet or plate for other businesses" },
-  ],
-  buyer: [
-    { key: "sign company", label: "Sign and display makers", brief: "sign shops and display/exhibit makers that use metal letters, sign faces, brackets or panels" },
-    { key: "trailer / truck body", label: "Trailer and truck body builders", brief: "trailer, truck body, deck and upfit manufacturers that use cut steel or aluminum plate parts" },
-    { key: "ag equipment", label: "Farm equipment makers", brief: "agricultural equipment and attachment manufacturers (small and mid-size) that use cut steel parts" },
-    { key: "machine builder", label: "Machine builders and automation", brief: "custom machine builders, automation integrators and conveyor makers that need guards, brackets and plates" },
-    { key: "product company", label: "Product companies", brief: "small product companies making metal goods (furniture, fixtures, outdoor products, fire pits, racks, accessories) without their own laser" },
-    { key: "architectural metal", label: "Railings and architectural metal", brief: "railing, stair, gate and architectural metal companies that buy cut panels and plates rather than cutting in-house" },
-  ],
-};
-
-export type Target = { kind: ProspectKind; segment: string; brief: string; area: Area };
-
-/** The search the morning job runs next: shops and buyers alternate, then areas and buyer segments turn over. */
-export function targetAt(cursor: number): Target {
-  const kind: ProspectKind = cursor % 2 === 0 ? "shop" : "buyer";
-  const step = Math.floor(cursor / 2);
-  const area = AREAS[step % AREAS.length];
-  const segs = SEGMENTS[kind];
-  const seg = segs[Math.floor(step / AREAS.length + step) % segs.length];
-  return { kind, segment: seg.key, brief: seg.brief, area };
-}
-
-export function makeTarget(kind: ProspectKind, segment: string, areaIdx: number): Target {
-  const seg = SEGMENTS[kind].find((s) => s.key === segment) ?? SEGMENTS[kind][0];
-  return { kind, segment: seg.key, brief: seg.brief, area: AREAS[areaIdx] ?? AREAS[0] };
 }
 
 /* ---------------- addresses ---------------- */
@@ -276,71 +227,18 @@ export function draftFor(p: Pick<Prospect, "kind" | "company" | "city" | "contac
 }
 
 /** The part of every email nobody can edit away: who we are, where we are, why they got it, how to stop it. */
-export function footer(p: Pick<Prospect, "token" | "sourceUrl" | "company">, s: OutreachSettings) {
+export function footer(p: Pick<Prospect, "token" | "sourceUrl" | "company" | "domain">, s: OutreachSettings) {
+  const host = hostOf(p.sourceUrl) ?? p.domain;
   const sign = [s.senderName, s.senderTitle ? `${s.senderTitle}, ${site.name}` : site.name, site.url.replace(/^https?:\/\//, "")].join("\n");
   const legal = [
     `${site.name} · ${s.mailingAddress || "[mailing address missing]"}`,
-    `We wrote because ${p.company} lists this address on its website (${hostOf(p.sourceUrl) ?? p.sourceUrl}).`,
+    `We wrote because ${p.company} publishes this address${host ? ` on its website (${host})` : ""}.`,
     `No more emails from us: ${unsubscribeUrl(p.token)} or reply "stop".`,
   ].join("\n");
   return { sign, legal };
 }
 
 export const unsubscribeUrl = (token: string) => `${site.url}/u/${token}`;
-
-/* ---------------- find (Claude + web search) ---------------- */
-
-export type FoundRow = { company: string; email: string; why: string; reason?: string };
-export type FindResult = { target: Target; added: FoundRow[]; rejected: FoundRow[]; error?: string; cost?: string };
-
-export async function findProspects(target: Target, want = 8, by = "system"): Promise<FindResult> {
-  if (!process.env.ANTHROPIC_API_KEY) return { target, added: [], rejected: [], error: "ANTHROPIC_API_KEY is not set" };
-  const { searchBusinesses } = await import("./outreach-search");
-  const known = await knownContacts();
-  const exclude = [...known.domains].slice(-400);
-  let found;
-  try {
-    found = await searchBusinesses(target, want, exclude);
-  } catch (e) {
-    console.error("[outreach] search failed", e);
-    return { target, added: [], rejected: [], error: e instanceof Error ? e.message : "search failed" };
-  }
-
-  const db = await getDb();
-  const added: FoundRow[] = [], rejected: FoundRow[] = [];
-  const seen = new Set<string>();
-  await Promise.all(
-    found.businesses.map(async (b) => {
-      const email = b.email.trim().toLowerCase().replace(/^mailto:/, "");
-      const row = { company: b.company, email, why: b.why };
-      const domain = companyDomain(b.website, email);
-      const reject = (reason: string) => rejected.push({ ...row, reason });
-      if (!EMAIL_RE.test(email)) return reject("not an email address");
-      if (known.emails.has(email) || seen.has(email)) return reject("already known");
-      if (domain && (known.domains.has(domain) || seen.has(domain))) return reject("company already known");
-      if (!/^https?:\/\//i.test(b.sourceUrl)) return reject("no page to check");
-      seen.add(email);
-      if (domain) seen.add(domain);
-      const [page, mx] = await Promise.all([checkPublished(b.sourceUrl, email), takesMail(emailDomain(email))]);
-      if (!page.ok) return reject(page.reason);
-      if (!mx) return reject("that domain doesn't receive email");
-      try {
-        await db.insert(t.prospects).values({
-          id: newId(), kind: target.kind, segment: target.segment, company: b.company.slice(0, 200),
-          website: b.website || null, domain, city: b.city || target.area.city, province: target.area.province,
-          email, contactName: b.contactName || null, contactRole: b.contactRole || null, phone: b.phone?.trim().slice(0, 40) || null, why: b.why.slice(0, 400),
-          sourceUrl: b.sourceUrl, evidence: page.evidence.slice(0, 600), checkedAt: new Date(),
-          search: `${target.segment} · ${target.area.city}, ${target.area.province} (${by})`,
-          hook: b.hook.slice(0, 300), token: newToken(),
-        });
-        added.push(row);
-      } catch {
-        reject("already known");
-      }
-    }),
-  );
-  return { target, added, rejected, cost: found.cost };
-}
 
 /* ---------------- send ---------------- */
 
@@ -505,4 +403,50 @@ export async function unsubscribeToken(token: string) {
     await logActivity("system", "outreach", "unsubscribed", `${p.company} (${p.email}) unsubscribed from outreach`, `/ops/outreach?tab=sent`);
   }
   return p;
+}
+
+/* ---------------- add by hand (free) ---------------- */
+
+export type ManualInput = { kind: ProspectKind; company: string; email: string; contactName: string; phone: string; sourceUrl: string };
+
+/**
+ * A business someone found themselves. Only the name and email are required.
+ * If they give the page where the address is published, we check it and keep the text around it as
+ * proof (CASL); a page that refuses unsolicited email is refused. Without a page, the proof is their word.
+ */
+export async function addProspectByHand(m: ManualInput, by: string): Promise<{ ok: true; note?: string } | { ok: false; error: string }> {
+  const email = m.email.trim().toLowerCase().replace(/^mailto:/, "");
+  if (!m.company.trim()) return { ok: false, error: "Add the business name." };
+  if (!EMAIL_RE.test(email)) return { ok: false, error: "That email address doesn't look right." };
+  let sourceUrl = m.sourceUrl.trim();
+  if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) sourceUrl = `https://${sourceUrl}`;
+  if (sourceUrl && !hostOf(sourceUrl)) return { ok: false, error: "That web page address doesn't look right." };
+  const domain = companyDomain(sourceUrl || null, email);
+  const known = await knownContacts();
+  if (known.emails.has(email)) return { ok: false, error: "We already have that address (or it asked us to stop)." };
+  if (domain && known.domains.has(domain)) return { ok: false, error: `We already have someone at ${domain}, or they're a shop or customer already, or they asked us to stop.` };
+  if (!(await takesMail(emailDomain(email)))) return { ok: false, error: "That email's domain doesn't receive mail. Check the spelling." };
+
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Winnipeg" });
+  let evidence = `Added by ${by} on ${today}, who found the address published by the business.`;
+  let note: string | undefined;
+  if (sourceUrl) {
+    const page = await checkPublished(sourceUrl, email);
+    if (page.ok) evidence = page.evidence;
+    else if (page.reason.startsWith("page refuses")) return { ok: false, error: `Can't use this one: the ${page.reason}.` };
+    else { evidence = `${evidence} Automatic page check: ${page.reason}.`; note = "We couldn't read that page, so it's on your word."; }
+  }
+  const db = await getDb();
+  try {
+    await db.insert(t.prospects).values({
+      id: newId(), kind: m.kind, segment: m.kind === "shop" ? "shop" : "buyer", company: m.company.trim().slice(0, 200),
+      website: domain ? `https://${domain}` : null, domain, email,
+      contactName: m.contactName.trim().slice(0, 120) || null, phone: m.phone.trim().slice(0, 40) || null,
+      sourceUrl: sourceUrl || "(not recorded)", evidence: evidence.slice(0, 600), checkedAt: new Date(),
+      search: `added by hand (${by})`, token: newToken(),
+    });
+  } catch {
+    return { ok: false, error: "We already have that address." };
+  }
+  return { ok: true, note };
 }

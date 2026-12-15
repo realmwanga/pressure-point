@@ -1,7 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/cron/outreach?do=find", "schedule": "0 11 * * 1-5" },
     { "path": "/api/cron/outreach?do=send", "schedule": "30 15 * * 1-5" }
   ]
 }

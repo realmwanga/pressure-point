@@ -639,3 +639,7 @@
 .oqueue__row .omanual, .oqueue__row form { grid-column: 1 / -1; }
 .oqueue__acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .oqueue__acts form { grid-column: auto; }
+.oadd { margin-bottom: 12px; }
+.oadd summary { cursor: pointer; }
+.oadd__form { display: grid; gap: 12px; margin-top: 10px; }
+.oadd__grid { display: grid; gap: 10px 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }

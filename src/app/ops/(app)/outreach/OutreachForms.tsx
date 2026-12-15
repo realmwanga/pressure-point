@@ -1,44 +1,11 @@
 "use client";
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { findAction, sendNowAction, testAction, type FindState, type SendState } from "./actions";
-
-type Seg = { key: string; label: string };
+import { addByHandAction, sendNowAction, testAction, type AddState, type SendState } from "./actions";
 
 function Busy({ idle, busy, cls = "obtn obtn--accent" }: { idle: string; busy: string; cls?: string }) {
   const { pending } = useFormStatus();
   return <button className={cls} disabled={pending} aria-busy={pending}>{pending ? busy : idle}</button>;
-}
-
-export function FindForm({ segments, areas }: { segments: Record<"shop" | "buyer", Seg[]>; areas: string[] }) {
-  const [state, act] = useActionState<FindState, FormData>(findAction, null);
-  const [kind, setKind] = useState<"shop" | "buyer">("shop");
-  const r = state?.result;
-  return (
-    <form action={act} className="card ofind">
-      <span className="olabel">Find businesses now</span>
-      <div className="ofind__row">
-        <select name="kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as "shop" | "buyer")} aria-label="Who">
-          <option value="shop">Shops (supply)</option>
-          <option value="buyer">Buyers (demand)</option>
-        </select>
-        <select name="segment" className="input" aria-label="Kind of business" key={kind}>
-          {segments[kind].map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-        </select>
-        <select name="area" className="input" aria-label="Where">
-          {areas.map((a, i) => <option key={a} value={i}>{a}</option>)}
-        </select>
-        <Busy idle="Find up to 8" busy="Searching… about 2 minutes" />
-      </div>
-      {r && (
-        <p className={`small ${r.error ? "ofind__err" : "muted"}`} style={{ margin: 0 }}>
-          {r.error
-            ? `Search failed: ${r.error}`
-            : `${r.target.segment}, ${r.target.area.city}: ${r.added.length} added to review${r.rejected.length ? `, ${r.rejected.length} left out (${[...new Set(r.rejected.map((x) => x.reason))].slice(0, 3).join("; ")})` : ""}.${r.cost ? ` Cost ${r.cost}.` : ""}`}
-        </p>
-      )}
-    </form>
-  );
 }
 
 export function SendNow({ waiting, cap }: { waiting: number; cap: number }) {
@@ -87,5 +54,33 @@ export function ManualSend({ to, subject, text, ready }: { to: string; subject: 
       <button type="button" className="obtn obtn--ghost obtn--xs" onClick={() => copy("Email", text)}>Copy email</button>
       {copied && <span className="small muted">{copied.includes("failed") ? copied : `${copied} copied`}</span>}
     </span>
+  );
+}
+
+/** Add a business you found yourself. Only the name and email are required. */
+export function AddByHand() {
+  const [state, act] = useActionState<AddState, FormData>(addByHandAction, null);
+  return (
+    <form action={act} key={state?.ok ? state.n : "form"} className="card oadd">
+      <span className="olabel">Add a business</span>
+      <div className="oadd__grid">
+        <label className="field"><span>Business name *</span><input name="company" className="input" required maxLength={200} /></label>
+        <label className="field"><span>Email *</span><input name="email" type="email" className="input" required /></label>
+        <label className="field"><span>Contact person</span><input name="contactName" className="input" maxLength={120} /></label>
+        <label className="field"><span>Phone</span><input name="phone" type="tel" className="input" maxLength={40} /></label>
+        <label className="field"><span>Shop or buyer</span>
+          <select name="kind" className="input" defaultValue="buyer">
+            <option value="buyer">Buyer (needs parts cut)</option>
+            <option value="shop">Shop (has a laser)</option>
+          </select>
+        </label>
+        <label className="field"><span>Page where you found the email</span><input name="sourceUrl" className="input" placeholder="Optional: their contact page" /></label>
+      </div>
+      <div className="oprospect__actions">
+        <Busy idle="Add" busy="Checking…" />
+        {state?.msg ? <span className={`small ${state.ok ? "" : "ofind__err"}`}>{state.msg}</span>
+          : <span className="small muted">Only use an email the business publishes itself (website, sign, card), and keep the page if you can: it&rsquo;s your proof under CASL.</span>}
+      </div>
+    </form>
   );
 }

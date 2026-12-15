@@ -4,15 +4,15 @@ import { getDb, schema as t } from "@/db";
 import type { Prospect, ProspectStatus } from "@/db/schema";
 import { requireOps } from "@/lib/auth";
 import {
-  AREAS, HARD_CAP, SEGMENTS, STATUS_LABEL, conversions, draftFor, footer, getOutreachSettings, hostOf, isLive,
+  HARD_CAP, STATUS_LABEL, conversions, draftFor, footer, getOutreachSettings, hostOf, isLive,
   outreachCounts, renderEmail, sentToday, smtpReady,
 } from "@/lib/outreach";
 import { approveAction, approveAllAction, backToReviewAction, markSentAction, neverAction, outcomeAction, saveSettingsAction, skipAction } from "./actions";
-import { FindForm, ManualSend, SendNow, TestButton } from "./OutreachForms";
+import { AddByHand, ManualSend, SendNow, TestButton } from "./OutreachForms";
 
 export const metadata = { title: "Outreach" };
 export const dynamic = "force-dynamic";
-export const maxDuration = 300; // a search runs 1 to 3 minutes; sending pauses between emails
+export const maxDuration = 300; // automatic sending (optional) pauses between emails
 
 const TABS = [
   { key: "review", label: "To review" },
@@ -52,15 +52,12 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
     <div className="owrap" style={{ maxWidth: 1180 }}>
       <div className="ohead">
         <div>
-          <p className="olabel">Find shops and buyers in Ontario and Manitoba. You approve every email.</p>
+          <p className="olabel">Add shops and buyers, write the email, send it yourself.</p>
           <h1 className="otitle">Outreach</h1>
         </div>
       </div>
 
-      <FindForm
-        segments={{ shop: SEGMENTS.shop.map(({ key, label }) => ({ key, label })), buyer: SEGMENTS.buyer.map(({ key, label }) => ({ key, label })) }}
-        areas={AREAS.map((a) => `${a.city}, ${a.province}`)}
-      />
+      <AddByHand />
 
       {blockers.length > 0 && (
         <div className="banner banner--warn">
@@ -70,7 +67,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
       )}
 
       <div className="kpis" style={{ marginTop: 20 }}>
-        <div className="kpi"><span className="kpi__k">To review</span><span className="kpi__v">{n("review")}</span><span className="kpi__s">found and checked</span></div>
+        <div className="kpi"><span className="kpi__k">To review</span><span className="kpi__v">{n("review")}</span><span className="kpi__s">added, not yet approved</span></div>
         <div className="kpi"><span className="kpi__k">Ready to send</span><span className="kpi__v">{n("approved")}</span><span className="kpi__s">{s.autoSend ? `${s.dailyCap} a weekday, automatically` : "you send these yourself"}</span></div>
         <div className="kpi"><span className="kpi__k">Sent</span><span className="kpi__v">{sentTotal}</span><span className="kpi__s">{today} today</span></div>
         <div className="kpi"><span className="kpi__k">Replies</span><span className="kpi__v">{n("replied")}</span><span className="kpi__s">{n("unsubscribed")} unsubscribed · {n("bounced")} bounced</span></div>
@@ -85,7 +82,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
 
       {tab === "review" && (
         rows.length === 0 ? (
-          <Empty title="Nothing to review." text="Use “Find businesses now” above, or switch on the morning search under Wording & settings." />
+          <Empty title="Nothing to review." text="Add a business above. It shows up here so you can check the email before sending." />
         ) : (
           <>
             <div className="oreview-bar">
@@ -115,7 +112,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
                   <div key={p.id} className="oqueue__row">
                     <div>
                       <b>{p.company}</b>
-                      <div className="small muted">{p.segment} · {p.city}, {p.province} · <span className="oemail">{p.email}</span>{p.phone && <> · <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></>}</div>
+                      <div className="small muted">{where(p, true)}<span className="oemail">{p.email}</span>{p.phone && <> · <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></>}</div>
                       <div className="small">“{m.subject}”{p.sendError && <span className="ofind__err"> · last automatic try failed: {p.sendError}</span>}</div>
                     </div>
                     <div className="oqueue__acts">
@@ -142,7 +139,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
               <tbody>
                 {rows.map((p) => (
                   <tr key={p.id}>
-                    <td><b>{p.company}</b><div className="small muted">{p.kind === "shop" ? "Shop" : "Buyer"} · {p.segment} · {p.city}, {p.province} · <span className="oemail">{p.email}</span>{p.phone && <> · <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></>}</div></td>
+                    <td><b>{p.company}</b><div className="small muted">{where(p, true)}<span className="oemail">{p.email}</span>{p.phone && <> · <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></>}</div></td>
                     <td className="small">{date(p.sentAt)}</td>
                     <td>
                       <span className={`pill ${PILL[p.status] ?? ""}`}>{STATUS_LABEL[p.status]}</span>
@@ -180,12 +177,12 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
         rows.length === 0 ? <Empty title="Nothing skipped." text="" /> : (
           <div className="otable-wrap">
             <table className="otable">
-              <thead><tr><th>Business</th><th>Why it fit</th><th /></tr></thead>
+              <thead><tr><th>Business</th><th>Contact</th><th /></tr></thead>
               <tbody>
                 {rows.map((p) => (
                   <tr key={p.id}>
-                    <td><b>{p.company}</b><div className="small muted">{p.segment} · {p.city}, {p.province} · <span className="oemail">{p.email}</span></div></td>
-                    <td className="small">{p.why}</td>
+                    <td><b>{p.company}</b><div className="small muted">{where(p, true)}<span className="oemail">{p.email}</span></div></td>
+                    <td className="small">{p.contactName}{p.phone && <div>{p.phone}</div>}</td>
                     <td className="tright"><form action={backToReviewAction}><input type="hidden" name="id" value={p.id} /><button className="obtn obtn--ghost obtn--xs">Back to review</button></form></td>
                   </tr>
                 ))}
@@ -198,6 +195,13 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
       {tab === "settings" && <SettingsForm s={s} />}
     </div>
   );
+}
+
+/** "Buyer · sign company · London, ON · " — leaves out whatever we don't know. */
+function where(p: Prospect, trail: boolean) {
+  const seg = p.segment && !["shop", "buyer"].includes(p.segment) ? p.segment : null;
+  const parts = [trail ? (p.kind === "shop" ? "Shop" : "Buyer") : null, seg, [p.city, p.province].filter(Boolean).join(", ") || null].filter(Boolean);
+  return parts.join(" · ") + (trail && parts.length ? " · " : "");
 }
 
 function Empty({ title, text }: { title: string; text: string }) {
@@ -218,17 +222,19 @@ function ReviewCard({ p, draft, foot, canTest }: { p: Prospect; draft: { subject
           <h3 className="oprospect__name">{p.company}</h3>
           <p className="small muted" style={{ margin: 0 }}>
             <span className={`pill ${p.kind === "shop" ? "pill--t-accent" : "pill--t-info"}`}>{p.kind === "shop" ? "Shop" : "Buyer"}</span>{" "}
-            {p.segment} · {p.city}, {p.province}{site && <> · <a href={p.website ?? `https://${site}`} target="_blank" rel="noreferrer">{site}</a></>}
+            {where(p, false)}{site && <> · <a href={p.website ?? `https://${site}`} target="_blank" rel="noreferrer">{site}</a></>}
           </p>
         </div>
       </header>
       <dl className="oprospect__facts">
         <dt>To</dt><dd><span className="oemail">{p.email}</span>{p.contactName && ` · ${p.contactName}`}{p.contactRole && ` (${p.contactRole})`}</dd>
         {p.phone && <><dt>Phone</dt><dd><a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a> <span className="small muted">(call instead of emailing, or before)</span></dd></>}
-        <dt>Fit</dt><dd>{p.why}</dd>
+        {p.why && <><dt>Fit</dt><dd>{p.why}</dd></>}
         <dt>Proof</dt>
         <dd>
-          Published on <a href={p.sourceUrl} target="_blank" rel="noreferrer">{p.sourceUrl.replace(/^https?:\/\/(www\.)?/, "").slice(0, 70)}</a>, checked {date(p.checkedAt)}
+          {/^https?:/.test(p.sourceUrl)
+            ? <>Published on <a href={p.sourceUrl} target="_blank" rel="noreferrer">{p.sourceUrl.replace(/^https?:\/\/(www\.)?/, "").slice(0, 70)}</a>, {date(p.checkedAt)}</>
+            : <>No page recorded, added {date(p.checkedAt)}</>}
           {p.evidence && <q className="oprospect__quote">{p.evidence}</q>}
         </dd>
       </dl>
@@ -263,8 +269,7 @@ function SettingsForm({ s }: { s: Awaited<ReturnType<typeof getOutreachSettings>
       </div>
       <div className="setgroup">
         <h3>Automatic (optional)</h3>
-        <p>Leave these off to search and send yourself. The morning search finds about 16 businesses each weekday (one shop search, one buyer search) while fewer than 30 wait for review. Sending only ever sends what a person approved.</p>
-        <label className="ocheck"><input type="checkbox" name="autoFind" defaultChecked={s.autoFind} /> Search every weekday at 6 am</label>
+        <p>Leave this off to send by hand. It needs a connected mailbox, and only ever sends what a person approved.</p>
         <label className="ocheck"><input type="checkbox" name="autoSend" defaultChecked={s.autoSend} /> Send approved emails every weekday at 10:30 am</label>
         <label className="field" style={{ maxWidth: 260 }}><span>Emails per day (max {HARD_CAP})</span><input name="dailyCap" className="input" inputMode="numeric" defaultValue={s.dailyCap} /></label>
         <p className="small">New mailbox? Start at 5 a day for the first week, 10 the second, then up to 20. Jumping straight to 20 from a new address lands in spam.</p>

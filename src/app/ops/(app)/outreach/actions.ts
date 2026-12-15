@@ -6,27 +6,11 @@ import type { ProspectKind, ProspectStatus } from "@/db/schema";
 import { requireOps } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import {
-  AREAS, draftFor, findProspects, getOutreachSettings, isSuppressed, makeTarget, saveOutreachSettings, sendApproved, sendTest, suppress,
-  type FindResult,
+  addProspectByHand, draftFor, getOutreachSettings, isSuppressed, saveOutreachSettings, sendApproved, sendTest, suppress,
 } from "@/lib/outreach";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const PATH = "/ops/outreach";
-
-export type FindState = { result?: FindResult; error?: string } | null;
-
-export async function findAction(_: FindState, fd: FormData): Promise<FindState> {
-  const u = await requireOps();
-  const kind = (str(fd, "kind") === "buyer" ? "buyer" : "shop") as ProspectKind;
-  const area = Math.max(0, Math.min(AREAS.length - 1, Number(str(fd, "area")) || 0));
-  const target = makeTarget(kind, str(fd, "segment"), area);
-  const result = await findProspects(target, 8, u.split("@")[0]);
-  if (result.added.length) {
-    await logActivity(`ops:${u}`, "outreach", "found", `Searched ${target.segment}, ${target.area.city}: ${result.added.length} new to review`, PATH);
-  }
-  revalidatePath(PATH);
-  return { result };
-}
 
 export async function approveAction(fd: FormData) {
   const u = await requireOps();
@@ -135,14 +119,13 @@ export async function saveSettingsAction(fd: FormData) {
     senderTitle: str(fd, "senderTitle").slice(0, 80),
     mailingAddress: str(fd, "mailingAddress").slice(0, 200),
     dailyCap: Number(str(fd, "dailyCap")),
-    autoFind: str(fd, "autoFind") === "on",
     autoSend: str(fd, "autoSend") === "on",
     shopSubject: str(fd, "shopSubject").slice(0, 200) || before.shopSubject,
     shopBody: str(fd, "shopBody").replace(/\r\n?/g, "\n").slice(0, 4000) || before.shopBody,
     buyerSubject: str(fd, "buyerSubject").slice(0, 200) || before.buyerSubject,
     buyerBody: str(fd, "buyerBody").replace(/\r\n?/g, "\n").slice(0, 4000) || before.buyerBody,
   });
-  const changed = (["autoFind", "autoSend", "dailyCap", "mailingAddress", "senderName"] as const).filter((k) => before[k] !== next[k]);
+  const changed = (["autoSend", "dailyCap", "mailingAddress", "senderName"] as const).filter((k) => before[k] !== next[k]);
   const tpl = before.shopBody !== next.shopBody || before.buyerBody !== next.buyerBody || before.shopSubject !== next.shopSubject || before.buyerSubject !== next.buyerSubject;
   await logActivity(`ops:${u}`, "settings", "outreach_settings",
     `Outreach settings saved${changed.length ? `: ${changed.map((k) => `${k} ${String(before[k]) || "(empty)"} → ${String(next[k]) || "(empty)"}`).join(", ")}` : ""}${tpl ? " (email wording changed)" : ""}`, `${PATH}?tab=settings`);
@@ -163,4 +146,19 @@ export async function markSentAction(fd: FormData) {
     await logActivity(`ops:${u}`, "outreach", "sent", `Emailed ${p.company} (${p.email}) by hand`, `${PATH}?tab=sent`);
   }
   revalidatePath(PATH);
+}
+
+export type AddState = { ok?: boolean; msg?: string; n?: number } | null;
+
+export async function addByHandAction(prev: AddState, fd: FormData): Promise<AddState> {
+  const u = await requireOps();
+  const kind = (str(fd, "kind") === "shop" ? "shop" : "buyer") as ProspectKind;
+  const company = str(fd, "company");
+  const r = await addProspectByHand({
+    kind, company, email: str(fd, "email"), contactName: str(fd, "contactName"), phone: str(fd, "phone"), sourceUrl: str(fd, "sourceUrl"),
+  }, u);
+  if (!r.ok) return { ok: false, msg: r.error, n: prev?.n ?? 0 };
+  await logActivity(`ops:${u}`, "outreach", "added", `Added ${company} to outreach`, PATH);
+  revalidatePath(PATH);
+  return { ok: true, msg: `Added ${company}. It's in To review below.${r.note ? ` ${r.note}` : ""}`, n: (prev?.n ?? 0) + 1 };
 }
